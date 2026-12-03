@@ -1,4 +1,4 @@
-# Web-AI Body — Technical Architecture & Protocol
+# HINA — Technical Architecture & Protocol
 
 > Maintained by [**DynamicalStudios Private Limited**](https://github.com/DynamicalStudios-Pvt-Ltd)
 
@@ -80,7 +80,7 @@ All requests from non-localhost IP addresses require `remote_enabled = True` and
 
 ## 4. Storage & Persistence (`data/`)
 
-When frozen via PyInstaller (`Web-AI Body.exe`), `data/` and `screenshots/` are stored next to the executable:
+When frozen via PyInstaller (`HINA.exe`), `data/` and `screenshots/` are stored next to the executable:
 
 - `data/webview_profile/` — Persistent WebView2 browser profile & AI logins (`private_mode=False`)
 - `data/memory.json` — User notes, saved routines, learned skills, remote PIN (`_remote_pin`), and optional Telegram settings (`_tg_token`, `_tg_chat_id`)

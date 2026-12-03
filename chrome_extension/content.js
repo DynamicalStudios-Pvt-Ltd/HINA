@@ -134,7 +134,7 @@
       box.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
       return true;
     } catch (err) {
-      console.warn("[Web-AI Body] Failed to attach screenshot:", err);
+      console.warn("[HINA] Failed to attach screenshot:", err);
       return false;
     }
   }
@@ -143,7 +143,7 @@
     const provider = getProvider();
     const box = queryFirst(provider.inputs);
     if (!box) {
-      console.warn(`[Web-AI Body] Input box not found on ${provider.name}.`);
+      console.warn(`[HINA] Input box not found on ${provider.name}.`);
       return false;
     }
 
@@ -200,7 +200,7 @@
             { type: "SEND_ACTION", text: currentText, provider: provider.name },
             (resp) => {
               if (!resp || !resp.ok) {
-                console.warn(`[Web-AI Body] Action parse/send skipped on ${provider.name}:`, resp);
+                console.warn(`[HINA] Action parse/send skipped on ${provider.name}:`, resp);
               }
             }
           );

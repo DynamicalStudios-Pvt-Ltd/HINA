@@ -147,7 +147,7 @@ class BuiltInBrainManager:
         for bid, pkey in (("brain-1", "gemini"), ("brain-2", "claude")):
             label, url = AI_URLS[pkey]
             win = webview.create_window(
-                f"Body AI · {bid.upper()} ({label})",
+                f"HINA · {bid.upper()} ({label})",
                 url,
                 width=980,
                 height=720,
@@ -173,7 +173,7 @@ class BuiltInBrainManager:
         if provider_key and provider_key in AI_URLS:
             self.providers[brain_id] = provider_key
             label, url = AI_URLS[provider_key]
-            win.set_title(f"Body AI · {brain_id.upper()} ({label})")
+            win.set_title(f"HINA · {brain_id.upper()} ({label})")
             win.load_url(url)
         win.show()
         self.visible[brain_id] = True

@@ -2,7 +2,7 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Run Web-AI Body",
+      "name": "Run HINA",
       "type": "debugpy",
       "request": "launch",
       "program": "${workspaceFolder}/body_app.py",

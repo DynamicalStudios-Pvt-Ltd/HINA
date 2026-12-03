@@ -25,10 +25,10 @@ brainSelect.addEventListener("change", () => {
 
 chrome.runtime.sendMessage({ type: "GET_STATUS" }, (resp) => {
   if (resp && resp.ok) {
-    statusEl.textContent = `Body App: Connected (${resp.brainId})`;
+    statusEl.textContent = `HINA App: Connected (${resp.brainId})`;
     statusEl.classList.add("ok");
   } else {
-    statusEl.textContent = "Body App: Offline (run Launch_Body.vbs)";
+    statusEl.textContent = "HINA App: Offline (launch HINA.exe or Launch_HINA.vbs)";
   }
 });
 

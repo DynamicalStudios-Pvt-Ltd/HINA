@@ -46,7 +46,7 @@ UI_FILE = os.path.join(UI_DIR, "index.html")
 STORAGE_DIR = os.path.join(BASE_DIR, "data", "webview_profile")
 
 
-def apply_pure_black_titlebar(title: str = "Web-AI Body"):
+def apply_pure_black_titlebar(title: str = "HINA"):
     """Force Windows 11 title bar to pure OLED black (#000000) via DWM."""
     try:
         match = pc_tools.find_window(title)
@@ -557,7 +557,7 @@ class BodyController:
 
     def start_always_listen_loop(self):
         def loop():
-            self.add_event("VOICE", f"Always-Listen ON ({'Wake word: Hey Body' if self.wake_word_enabled else 'Open mic'}).")
+            self.add_event("VOICE", f"Always-Listen ON ({'Wake word: Hey Hina' if self.wake_word_enabled else 'Open mic'}).")
             while self.always_listen:
                 if self.is_speaking:
                     time.sleep(0.2)
@@ -568,7 +568,7 @@ class BodyController:
                         low = spoken.lower().strip()
                         if self.wake_word_enabled:
                             matched = False
-                            for prefix in ("hey body", "okay body", "ok body", "body"):
+                            for prefix in ("hey hina", "okay hina", "ok hina", "hina", "hey body", "okay body", "ok body", "body"):
                                 if low.startswith(prefix):
                                     spoken = spoken[len(prefix):].lstrip(" ,.:;-")
                                     matched = True
@@ -813,7 +813,7 @@ class BodyController:
 
             if tool == "windows_notify":
                 return pc_tools.windows_notify(
-                    args.get("title", "Web-AI Body"), args.get("message", "")
+                    args.get("title", "HINA"), args.get("message", "")
                 ), None, None
 
             if tool == "git_tool":
@@ -1009,7 +1009,7 @@ class BodyController:
         if not self.window_visible:
             self.window.show()
             self.window_visible = True
-            apply_pure_black_titlebar("Web-AI Body")
+            apply_pure_black_titlebar("HINA")
 
     def toggle_window_visibility(self):
         if not self.window:
@@ -1392,7 +1392,7 @@ def make_handler(ctrl: BodyController):
                 if data.get("mode_profile") in MODE_GUIDANCE:
                     ctrl.mode_profile = data["mode_profile"]
                 if self._is_local() and "startup_enabled" in data:
-                    target_path = sys.executable if getattr(sys, "frozen", False) else os.path.join(BASE_DIR, "Launch_Body.vbs")
+                    target_path = sys.executable if getattr(sys, "frozen", False) else os.path.join(BASE_DIR, "Launch_HINA.vbs")
                     pc_tools.set_startup_enabled(bool(data["startup_enabled"]), target_path)
                 if self._is_local() and "remote_enabled" in data:
                     ctrl.remote_enabled = bool(data.get("remote_enabled"))
@@ -1481,12 +1481,12 @@ def start_tray_icon(ctrl: BodyController):
             ctrl.window.destroy()
 
     menu = pystray.Menu(
-        pystray.MenuItem("Open Body", on_show, default=True),
+        pystray.MenuItem("Open HINA", on_show, default=True),
         pystray.MenuItem("Toggle Mini HUD", on_mini),
         pystray.MenuItem("Stop Active Tasks", on_stop),
         pystray.MenuItem("Quit", on_quit),
     )
-    icon = pystray.Icon("WebAIBody", make_tray_image(), "Web-AI Body", menu)
+    icon = pystray.Icon("HINA", make_tray_image(), "HINA", menu)
     ctrl.tray_icon = icon
     threading.Thread(target=icon.run, daemon=True).start()
 
@@ -1499,7 +1499,7 @@ def main():
     start_tray_icon(ctrl)
 
     window = webview.create_window(
-        "Web-AI Body",
+        "HINA",
         f"http://{LOCAL_HOST}:{PORT}/",
         width=980,
         height=700,
@@ -1527,8 +1527,8 @@ def main():
     def on_shown():
         ctrl.builtin_brains.start_loop()
         for _ in range(10):
-            if pc_tools.find_window("Web-AI Body"):
-                apply_pure_black_titlebar("Web-AI Body")
+            if pc_tools.find_window("HINA"):
+                apply_pure_black_titlebar("HINA")
                 break
             time.sleep(0.15)
 

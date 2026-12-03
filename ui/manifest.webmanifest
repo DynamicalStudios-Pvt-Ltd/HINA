@@ -1,6 +1,6 @@
 {
-  "name": "Web-AI Body Remote",
-  "short_name": "Body",
+  "name": "HINA Remote",
+  "short_name": "HINA",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#000000",

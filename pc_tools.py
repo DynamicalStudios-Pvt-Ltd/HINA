@@ -80,7 +80,7 @@ ORGANIZE_BUCKETS = {
 }
 
 LAST_UI_ELEMENTS: dict[int, dict] = {}
-STARTUP_LNK = os.path.expandvars(r"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\Web-AI Body.lnk")
+STARTUP_LNK = os.path.expandvars(r"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\HINA.lnk")
 
 
 def get_lan_ip() -> str:
@@ -623,7 +623,7 @@ def download_file(url: str, dest_path: str = "") -> str:
 
 
 def windows_notify(title: str, message: str) -> str:
-    t = (title or "Web-AI Body").replace("'", "''")
+    t = (title or "HINA").replace("'", "''")
     m = (message or "").replace("'", "''")
     ps = (
         "Add-Type -AssemblyName System.Windows.Forms; "

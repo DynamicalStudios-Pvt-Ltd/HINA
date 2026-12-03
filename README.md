@@ -1,17 +1,17 @@
 <div align="center">
 
-# ⚡ Web-AI Body
+# 🌸 HINA
 
-**Autonomous Pure-Black Windows AI Desktop Pilot · Built-in Multi-AI Brains · Hina Interactive Companion · Voice & Phone Remote**
+**Autonomous Pure-Black Windows AI Desktop Pilot · Built-in Multi-AI Brains · Interactive Anime Companion · Voice & Phone Remote**
 
 *Flagship Product by [**DynamicalStudios Private Limited**](https://github.com/DynamicalStudios-Pvt-Ltd) · Founded by [**@Luckyonegamer**](https://github.com/Luckyonegamer)*
 
-[![Latest Release](https://img.shields.io/github/v/release/DynamicalStudios-Pvt-Ltd/web-ai-body?style=for-the-badge&color=ffffff&labelColor=000000)](https://github.com/DynamicalStudios-Pvt-Ltd/web-ai-body/releases/latest)
-[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-000000?style=for-the-badge&logo=windows)](https://github.com/DynamicalStudios-Pvt-Ltd/web-ai-body/releases/latest)
-[![Python](https://img.shields.io/badge/Python-3.11%2B-000000?style=for-the-badge&logo=python)](https://github.com/DynamicalStudios-Pvt-Ltd/web-ai-body)
+[![Latest Release](https://img.shields.io/github/v/release/DynamicalStudios-Pvt-Ltd/HINA?style=for-the-badge&color=ffffff&labelColor=000000)](https://github.com/DynamicalStudios-Pvt-Ltd/HINA/releases/latest)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-000000?style=for-the-badge&logo=windows)](https://github.com/DynamicalStudios-Pvt-Ltd/HINA/releases/latest)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-000000?style=for-the-badge&logo=python)](https://github.com/DynamicalStudios-Pvt-Ltd/HINA)
 [![License: MIT](https://img.shields.io/badge/License-MIT-000000?style=for-the-badge)](LICENSE)
 
-[**⬇️ Download `Web-AI Body.exe`**](https://github.com/DynamicalStudios-Pvt-Ltd/web-ai-body/releases/latest) · [**📘 User Guide**](docs/USER_GUIDE.md) · [**🏗 Architecture**](docs/ARCHITECTURE.md) · [**💬 Discussions**](https://github.com/DynamicalStudios-Pvt-Ltd/web-ai-body/discussions) · [**🐞 Report Bug**](https://github.com/DynamicalStudios-Pvt-Ltd/web-ai-body/issues/new?template=bug_report.yml)
+[**⬇️ Download `HINA.exe`**](https://github.com/DynamicalStudios-Pvt-Ltd/HINA/releases/latest) · [**📘 User Guide**](docs/USER_GUIDE.md) · [**🏗 Architecture**](docs/ARCHITECTURE.md) · [**💬 Discussions**](https://github.com/DynamicalStudios-Pvt-Ltd/HINA/discussions) · [**🐞 Report Bug**](https://github.com/DynamicalStudios-Pvt-Ltd/HINA/issues/new?template=bug_report.yml)
 
 </div>
 
@@ -19,9 +19,9 @@
 
 ## 📖 Overview
 
-**Web-AI Body** transforms your favorite web AI accounts (**Gemini, ChatGPT, Claude, Grok, DeepSeek, and Perplexity**) into a local-first Windows desktop operator—without requiring paid API tokens.
+**HINA** transforms your favorite web AI accounts (**Gemini, ChatGPT, Claude, Grok, DeepSeek, and Perplexity**) into a local-first Windows desktop operator—without requiring paid API tokens.
 
-The AI acts as the **Brain**, while the local Windows engine (`body_app.py` / `Web-AI Body.exe`) acts as the **Body**, executing real actions on your PC, reading your screen via Windows UI Automation & offline OCR, managing files with automatic undo backups, and reporting results back in a loop until the task is complete.
+Your chosen AI acts as the **Brain**, while HINA's local Windows engine (`body_app.py` / `HINA.exe`) executes real actions on your PC, reads your screen via Windows UI Automation & offline OCR, manages files with automatic undo backups, and reports results back in a loop until the task is complete.
 
 ---
 
@@ -36,12 +36,12 @@ The AI acts as the **Brain**, while the local Windows engine (`body_app.py` / `W
 | **DeepSeek** | ✅ | ✅ | ✅ |
 | **Perplexity** | ✅ | ✅ | ✅ |
 
-- **Standalone Mode (Default):** Sign in once inside the app (**AI App → Open / Sign In**). Sessions persist locally in `data/webview_profile/`.
+- **Standalone Mode (Default):** Sign in once inside **HINA** (**AI App → Open / Sign In**). Sessions persist locally in `data/webview_profile/`.
 - **⚡ Dual-Brain Mode:** Pair **Brain 1 (Builder)** + **Brain 2 (Reviewer)**—even across different AI providers (e.g., **ChatGPT + Claude** or **2× Gemini**)—to write, run, test, and refine code automatically over configurable rounds, with **Steer** to chime in mid-run and **Stop** anytime.
 
 ---
 
-## 🌸 Meet Hina (Interactive Companion)
+## 🌸 Meet Hina (Built-in Companion)
 
 - **Pure-Black Aesthetic:** Minimalist `#000000` OLED desktop UI with matching Windows 11 DWM dark title bar.
 - **Live Expressions:** Blinks naturally and shifts moods (`idle`, `thinking`, `working`, `clumsy`, `happy`) with speech-synced mouth movement during TTS replies.
@@ -86,22 +86,22 @@ The AI acts as the **Brain**, while the local Windows engine (`body_app.py` / `W
 ### 4. Chrome Tabs, Phone Remote, ADB & Automation
 | Tool / Feature | Purpose |
 | --- | --- |
-| `browser_tab` | `list_tabs`, `open_tab`, `switch_tab`, `read_active_tab`, `tab_dom_links`, `tab_dom_click`, `tab_dom_type`, `tab_dom_scroll` (requires companion Chrome Extension). |
+| `browser_tab` | `list_tabs`, `open_tab`, `switch_tab`, `read_active_tab`, `tab_dom_links`, `tab_dom_click`, `tab_dom_type`, `tab_dom_scroll` (requires companion **HINA Bridge** Chrome Extension). |
 | `android_adb` | Control an Android device over USB/Wi-Fi Debugging (`devices`, `tap`, `swipe`, `text`, `key`, `open_app`, `install_apk`, `screenshot`). |
 | `save_memory` / `save_routine` / `save_skill` / `search_memory` | Persistent user notes, 1-click saved routines, learned recipes, and search across history/memory. |
 | `schedule_task` / `watch_folder` | Persistent daily (`HH:MM`), interval, or one-shot Cron jobs plus folder watchers stored in `data/schedules.json`. |
-| **Phone Remote PWA + Live Screen** | PIN-protected (`X-Body-Pin`) mobile web app (`Add to Home screen`) + **Live** clickable screen viewer over local Wi-Fi. |
+| **Phone Remote PWA + Live Screen** | PIN-protected (`X-Body-Pin`) mobile web app (`Add to Home screen` as **HINA Remote**) + **Live** clickable screen viewer over local Wi-Fi. |
 | **Telegram Bot Remote** | Optional long-polling Telegram bot (stdlib-only) to send commands and receive replies + `sendPhoto` screenshots on mobile data. |
 
 ---
 
 ## 🎮 Desktop Controls & Shortcuts
 
-- **`Alt+Space`** — Global hotkey anywhere in Windows to show/hide the app.
+- **`Alt+Space`** — Global hotkey anywhere in Windows to show/hide HINA.
 - **`Mini` / `Full`** — Toggle a compact `410×320` bottom-right floating corner HUD pinned above all windows.
 - **`Pin`** — Keep the full window Always on Top.
-- **System Tray** — Runs cleanly beside the Windows clock (**Open Body**, **Toggle Mini HUD**, **Stop Active Tasks**, **Quit**).
-- **Voice & Wake Word** — One-shot **🎙 Voice** button or **∞ Always Listen** filtered by `"Hey Body ..."` wake phrase.
+- **System Tray** — Runs cleanly beside the Windows clock (**Open HINA**, **Toggle Mini HUD**, **Stop Active Tasks**, **Quit**).
+- **Voice & Wake Word** — One-shot **🎙 Voice** button or **∞ Always Listen** filtered by `"Hey Hina ..."` (and legacy `"Hey Body ..."`) wake phrases.
 - **Modes** — Switch Brain focus between **PC Pilot**, **Coder**, and **Researcher**.
 
 ---
@@ -109,15 +109,15 @@ The AI acts as the **Brain**, while the local Windows engine (`body_app.py` / `W
 ## 🚀 Installation & Quick Start
 
 ### Option 1: Standalone Windows `.exe` (Recommended)
-1. Download **`Web-AI Body.exe`** from [**Releases**](https://github.com/DynamicalStudios-Pvt-Ltd/web-ai-body/releases/latest).
-2. Double-click **`Web-AI Body.exe`** *(if Windows SmartScreen shows "Unknown publisher", click **More info → Run anyway**)*.
+1. Download **`HINA.exe`** from [**Releases**](https://github.com/DynamicalStudios-Pvt-Ltd/HINA/releases/latest).
+2. Double-click **`HINA.exe`** *(if Windows SmartScreen shows "Unknown publisher", click **More info → Run anyway**)*.
 3. Click **AI App** → select your AI (**Gemini, ChatGPT, Claude, Grok, DeepSeek, or Perplexity**) → **Open / Sign In** once.
 4. Type, speak, or tap a quick action!
 
 ### Option 2: Run From Source
 ```powershell
-git clone https://github.com/DynamicalStudios-Pvt-Ltd/web-ai-body.git
-cd web-ai-body
+git clone https://github.com/DynamicalStudios-Pvt-Ltd/HINA.git
+cd HINA
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
@@ -131,17 +131,18 @@ python body_app.py
 ## 📁 Project Structure
 
 ```text
-web-ai-body/
+HINA/
 ├── body_app.py          # Core HTTP/LAN server, scheduler, tray, Dual-Brain orchestration, WebView2 launcher
 ├── brain_webview.py     # Built-in multi-AI WebView runner & JS DOM injectors
 ├── pc_tools.py          # Win32 input, UIA background control, WinRT OCR, git, power, ADB, live JPEG
 ├── memory_store.py      # Persistent notes, routines, skills, history, undo checkpoints, schedules
 ├── telegram_bridge.py   # Stdlib Telegram Bot long-poller + sendPhoto
+├── Launch_HINA.vbs      # Windowless source launcher
 ├── ui/
-│   ├── index.html       # Pure-black Grok-style UI, Hina SVG companion, Live Screen, modals, mobile PWA
+│   ├── index.html       # Pure-black UI, Hina SVG companion, Live Screen, modals, mobile PWA
 │   ├── manifest.webmanifest
 │   ├── icon.svg / app.ico / company_logo.png
-└── chrome_extension/    # Optional MV3 Chrome Extension for multi-AI + active tab DOM control
+└── chrome_extension/    # Optional HINA Bridge MV3 Chrome Extension for multi-AI + active tab DOM control
 ```
 
 ---

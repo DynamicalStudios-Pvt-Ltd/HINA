@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Web-AI Body Bridge (Multi-AI)",
-  "version": "3.0.0",
-  "description": "Connects Gemini, ChatGPT, Claude, Grok, DeepSeek & Perplexity in Chrome to your local Web-AI Body app.",
+  "name": "HINA Bridge (Multi-AI)",
+  "version": "3.1.0",
+  "description": "Connects Gemini, ChatGPT, Claude, Grok, DeepSeek & Perplexity in Chrome to HINA.",
   "permissions": ["activeTab", "tabs", "scripting", "storage"],
   "host_permissions": [
     "https://gemini.google.com/*",
@@ -38,6 +38,6 @@
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Web-AI Body Bridge"
+    "default_title": "HINA Bridge"
   }
 }

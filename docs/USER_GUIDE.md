@@ -1,11 +1,11 @@
-# Web-AI Body — User Guide & FAQ
+# HINA — User Guide & FAQ
 
 > Maintained by [**DynamicalStudios Private Limited**](https://github.com/DynamicalStudios-Pvt-Ltd)
 
-## 1. First Launch (`Web-AI Body.exe`)
+## 1. First Launch (`HINA.exe`)
 
-1. Download **`Web-AI Body.exe`** from [**Releases**](https://github.com/DynamicalStudios-Pvt-Ltd/web-ai-body/releases/latest).
-2. Double-click the `.exe`. If Windows SmartScreen says *"Windows protected your PC"*, click **More info → Run anyway** (the binary is currently unsigned; you can also build directly from source).
+1. Download **`HINA.exe`** from [**Releases**](https://github.com/DynamicalStudios-Pvt-Ltd/HINA/releases/latest).
+2. Double-click **`HINA.exe`**. If Windows SmartScreen says *"Windows protected your PC"*, click **More info → Run anyway** (the binary is currently unsigned; you can also build directly from source).
 3. Click **AI App** in the top bar → select your preferred AI (**Gemini, ChatGPT, Claude, Grok, DeepSeek, or Perplexity**) → click **Open / Sign In**.
 4. Log in once inside that window. Closing the AI window hides it in the background while keeping your session signed in.
 
@@ -35,7 +35,7 @@
 
 1. Message `@BotFather` on Telegram → `/newbot` → copy the **Bot Token**.
 2. Message `@userinfobot` on Telegram to get your numeric **Chat ID**.
-3. Open **Phone** inside Web-AI Body on your PC → paste your Bot Token & Chat ID → click **Save Bot**.
+3. Open **Phone** inside HINA on your PC → paste your Bot Token & Chat ID → click **Save Bot**.
 4. Now you can message your Telegram bot from anywhere in the world (and screenshots taken during Telegram tasks are sent back as photos!).
 
 ---
@@ -47,13 +47,13 @@
    winget install Google.PlatformTools
    ```
 2. Enable **Developer Options → USB Debugging** (or Wireless Debugging) on your Android phone and connect it.
-3. Ask Web-AI Body: *"Check connected Android devices via ADB"* or *"Take a screenshot of my Android phone"*.
+3. Ask HINA: *"Check connected Android devices via ADB"* or *"Take a screenshot of my Android phone"*.
 
 ---
 
 ## 6. Troubleshooting
 
-- **Voice Always-Listen triggers unexpectedly:** Make sure **Wake Word ("Hey Body")** is checked in **Settings**, and start commands with *"Hey Body..."*.
-- **Phone can’t reach the LAN URL:** Allow Python / `Web-AI Body.exe` through Windows Defender Firewall on **Private** networks, and confirm both phone and PC are on the same Wi-Fi subnet.
+- **Voice Always-Listen triggers unexpectedly:** Make sure **Wake Word ("Hey Hina")** is checked in **Settings**, and start commands with *"Hey Hina..."*.
+- **Phone can’t reach the LAN URL:** Allow Python / `HINA.exe` through Windows Defender Firewall on **Private** networks, and confirm both phone and PC are on the same Wi-Fi subnet.
 - **UI element click missed on a custom app/game:** Ask the AI to run `ocr_screen` (offline Windows OCR) or `screenshot` and use `mouse_click` coordinates.
 - **Want to undo an AI file change:** Click **Undo** in the header (or **History → Undo Last Edit**).
