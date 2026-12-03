@@ -4,7 +4,7 @@
 
 **Autonomous Pure-Black Windows AI Desktop Pilot · Built-in Multi-AI Brains · Interactive Anime Companion · Voice & Phone Remote**
 
-*Flagship Product by [**DynamicalStudios Private Limited**](https://github.com/DynamicalStudios-Pvt-Ltd) · Founded by [**@Luckyonegamer**](https://github.com/Luckyonegamer)*
+*Flagship Product by [**DynamicalStudios Private Limited**](https://github.com/DynamicalStudios-Pvt-Ltd) · Founded by [**Dynamic**](https://github.com/Luckyonegamer)*
 
 [![Latest Release](https://img.shields.io/github/v/release/DynamicalStudios-Pvt-Ltd/HINA?style=for-the-badge&color=ffffff&labelColor=000000)](https://github.com/DynamicalStudios-Pvt-Ltd/HINA/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-000000?style=for-the-badge&logo=windows)](https://github.com/DynamicalStudios-Pvt-Ltd/HINA/releases/latest)
@@ -156,5 +156,5 @@ HINA/
 ---
 
 <div align="center">
-  Developed by <a href="https://github.com/DynamicalStudios-Pvt-Ltd"><strong>DynamicalStudios Private Limited</strong></a> · Founded by <a href="https://github.com/Luckyonegamer"><strong>@Luckyonegamer</strong></a> · MIT License
+  Developed by <a href="https://github.com/DynamicalStudios-Pvt-Ltd"><strong>DynamicalStudios Private Limited</strong></a> · Founded by <a href="https://github.com/Luckyonegamer"><strong>Dynamic</strong></a> · MIT License
 </div>
