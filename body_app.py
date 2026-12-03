@@ -15,6 +15,7 @@ import time
 import urllib.parse
 import urllib.request
 import webbrowser
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from ctypes import wintypes
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -44,9 +45,16 @@ import webview
 from PIL import Image, ImageDraw
 
 import brain_webview
+import desktop_worker
+import llm_backends
+import macro_recorder
+import mcp_client
 import memory_store
 import pc_tools
+import plugin_loader
+import selector_memory
 import telegram_bridge
+import updater
 
 try:
     import pyttsx3
@@ -67,9 +75,13 @@ UI_DIR = os.path.join(RESOURCE_DIR, "ui")
 UI_FILE = os.path.join(UI_DIR, "index.html")
 PET_FILE = os.path.join(UI_DIR, "pet.html")
 STORAGE_DIR = os.path.join(BASE_DIR, "data", "webview_profile")
+PLUGINS_DIR = os.path.join(BASE_DIR, "plugins")
+BUNDLED_PLUGINS_DIR = os.path.join(RESOURCE_DIR, "plugins")
 AVATAR_FILE = os.path.join(BASE_DIR, "data", "custom_avatar.bin")
 AVATAR_EXT_FILE = os.path.join(BASE_DIR, "data", "custom_avatar.ext")
 LEGACY_VRM_FILE = os.path.join(BASE_DIR, "data", "custom_avatar.vrm")
+
+plugin_loader.ensure_default_plugins(PLUGINS_DIR, BUNDLED_PLUGINS_DIR)
 
 
 def get_custom_avatar_info() -> tuple[str, str]:
@@ -101,10 +113,16 @@ ACTIVITY_BY_TOOL = {
     "recycle_path": "coding",
     "undo_last_edit": "coding",
     "screenshot": "scanning",
+    "get_ui_tree": "scanning",
+    "screen_diff": "scanning",
     "ocr_screen": "scanning",
     "click_element": "scanning",
     "bg_click_element": "scanning",
     "bg_type_element": "scanning",
+    "hidden_desktop_run": "system",
+    "spawn_subagents": "thinking",
+    "mcp_list_tools": "browser",
+    "mcp_call_tool": "coding",
     "mouse_click": "scanning",
     "type_text": "scanning",
     "hotkey": "scanning",
@@ -239,6 +257,8 @@ def build_brain_prompt(
     skills = memory_store.get_skills()
     adaptive = memory_store.get_adaptive_profile_summary()
     custom_prompt = memory_store.get_custom_prompt()
+    plugins_sec = plugin_loader.get_plugin_prompt_section(PLUGINS_DIR)
+    mcp_sec = mcp_client.McpManager().get_prompt_summary()
 
     mem_parts = []
     if adaptive:
@@ -247,6 +267,10 @@ def build_brain_prompt(
         mem_parts.append(f"Saved User Memory: {json.dumps(notes)}")
     if skills:
         mem_parts.append(f"Learned Skills: {json.dumps(list(skills.keys()))}")
+    if plugins_sec:
+        mem_parts.append(plugins_sec)
+    if mcp_sec:
+        mem_parts.append(mcp_sec)
     mem_snippet = ("\n" + "\n".join(mem_parts)) if mem_parts else ""
     custom_snippet = f"\nCustom User Instructions (follow strictly): {custom_prompt}" if custom_prompt else ""
 
@@ -274,7 +298,7 @@ When given a task or message, decide the next action or reply cleanly. Even for 
 
 ```json
 {{
-  "tool": "run_powershell | open_app | open_url | quick_app | list_dir | search_files | search_in_files | read_file | write_file | undo_last_edit | recycle_path | organize_folder | download_file | system_stats | list_processes | kill_process | pc_power | set_brightness | windows_notify | git_tool | manage_window | media_control | screenshot | ocr_screen | click_element | bg_click_element | bg_type_element | mouse_click | type_text | hotkey | scroll | browser_tab | android_adb | clipboard_get | clipboard_set | clipboard_history | save_memory | learn_preference | save_routine | save_skill | search_memory | schedule_task | watch_folder | done",
+  "tool": "run_powershell | open_app | open_url | quick_app | list_dir | search_files | search_in_files | read_file | write_file | undo_last_edit | recycle_path | organize_folder | download_file | system_stats | list_processes | kill_process | pc_power | set_brightness | windows_notify | git_tool | manage_window | media_control | get_ui_tree | screen_diff | screenshot | ocr_screen | click_element | bg_click_element | bg_type_element | mouse_click | type_text | hotkey | scroll | browser_tab | android_adb | hidden_desktop_run | spawn_subagents | mcp_list_tools | mcp_call_tool | clipboard_get | clipboard_set | clipboard_history | save_memory | learn_preference | save_routine | save_skill | search_memory | schedule_task | watch_folder | <any_loaded_plugin> | done",
   "emotion": "happy | excited | smug | curious | shy | proud | sleepy | clumsy",
   "args": {{
     "command": "PowerShell command or task prompt (for run_powershell, schedule_task, watch_folder)",
@@ -310,6 +334,13 @@ When given a task or message, decide the next action or reply cleanly. Even for 
     "amount": -300,
     "key": "Memory, routine, or skill name",
     "value": "Memory value, learned user preference, or skill recipe",
+    "target_label": "Visible button/control text for SQLite + OCR self-healing fallback",
+    "region": [0, 0, 800, 600],
+    "desktop_name": "HINA_WorkerDesktop (for hidden_desktop_run)",
+    "subtasks": [{{"name": "worker-1", "tool": "system_stats", "args": {{}}}}],
+    "server": "MCP server name (for mcp_list_tools / mcp_call_tool)",
+    "tool_name": "MCP tool name (for mcp_call_tool)",
+    "arguments": {{}},
     "delay_seconds": 60,
     "repeat_seconds": 0,
     "daily_time": "09:00"
@@ -322,7 +353,9 @@ When given a task or message, decide the next action or reply cleanly. Even for 
 Rules:
 - Only include the relevant key(s) inside "args" (and include "approved" when reviewing).
 - Use `learn_preference` whenever you discover a user preference, habit, name, favorite stack, or workflow rule so Hina adapts automatically over time.
-- Prefer `screenshot` (with `annotate_ui: true` and `share_with_gemini: true`) then `click_element` (by `[id]`) for accurate GUI clicking, or `mouse_click(x, y)` as fallback.
+- Prefer `get_ui_tree` first for Windows UI inspection (instant structured accessibility tree with zero screenshot overhead), use `screen_diff` when checking changed bounding boxes, and fall back to `screenshot` only when full visual context is needed.
+- Always pass `target_label` alongside `element_id` when clicking/acting on UI elements so HINA can self-heal via WinRT OCR + SQLite if layouts shift.
+- Use `spawn_subagents` to run 2-4 independent tool or sub-LLM tasks concurrently rather than one slow sequential chain.
 - After each BODY EXECUTION RESULT, keep going until the whole task is done, then reply with `"tool": "done"` and your final summary in `"say"`.
 
 My Request: {user_request}"""
@@ -392,6 +425,8 @@ class BodyController:
         self.avatar_version: int = 1 if avatar_url else 0
         self._idle_seq: int = 0
         self.builtin_brains = brain_webview.BuiltInBrainManager(self, extract_action_json)
+        self.mcp = mcp_client.McpManager()
+        self.macro = macro_recorder.MacroRecorder()
 
         # Event stream for WebView & Phone UI
         self._event_seq: int = 0
@@ -564,10 +599,50 @@ class BodyController:
         image_b64: str | None = None,
         brain_id: str = "brain-1",
     ):
+        cfg = llm_backends.load_config()
+        backend = cfg.get("brain1_backend" if brain_id == "brain-1" else "brain2_backend", "webui")
+        if backend == "webui" and cfg.get("fast_router_enabled") and not image_b64:
+            if llm_backends.probe_ollama(cfg.get("ollama_url")).get("available"):
+                backend = "ollama"
+        if backend in ("ollama", "official_api"):
+            with self.lock:
+                self.cancelled = False
+                self.pending_prompts.pop(brain_id, None)
+                lbl = cfg.get("ollama_model") if backend == "ollama" else f"{cfg.get('api_provider')}:{cfg.get('api_model')}"
+                self.current_status = f"[{brain_id}] {backend.upper()} ({lbl}) thinking..."
+            threading.Thread(
+                target=self._dispatch_direct_llm,
+                args=(brain_id, backend, prompt, image_b64, cfg),
+                daemon=True,
+            ).start()
+            return
         with self.lock:
             self.cancelled = False
             self.pending_prompts[brain_id] = (prompt, image_b64)
             self.current_status = f"[{brain_id}] {status}"
+
+    def _dispatch_direct_llm(self, brain_id: str, backend: str, prompt: str, image_b64: str | None, cfg: dict):
+        ok, text, latency_ms = llm_backends.chat_completion(backend, prompt, image_b64=image_b64, cfg=cfg)
+        with self.lock:
+            if self.cancelled:
+                return
+        prov_label = (
+            f"Ollama ({cfg.get('ollama_model', 'local')})"
+            if backend == "ollama"
+            else f"{cfg.get('api_provider', 'API').title()} ({cfg.get('api_model', '')})"
+        )
+        self.mark_poll(brain_id, f"{prov_label} · {latency_ms}ms")
+        if not ok:
+            with self.lock:
+                self.current_status = "Idle · Ready"
+            self.set_mascot_state("clumsy", "clumsy", "llm_error", reset_after=4.0)
+            self.add_event("ERROR", f"[{prov_label}] {text}")
+            return
+        action = extract_action_json(text)
+        if action:
+            self.handle_action(brain_id, action)
+        else:
+            self.handle_plain_reply(brain_id, prov_label, text)
 
     def pop_prompt(self, brain_id: str = "brain-1") -> tuple[str | None, str | None]:
         with self.lock:
@@ -675,10 +750,20 @@ class BodyController:
         return bool(ready and (time.time() - ts) < 5.0)
 
     def get_provider(self, brain_id: str) -> str:
+        cfg = llm_backends.load_config()
+        backend = cfg.get("brain1_backend" if brain_id == "brain-1" else "brain2_backend", "webui")
+        if backend == "ollama":
+            return f"Ollama · {cfg.get('ollama_model', 'local')}"
+        if backend == "official_api":
+            return f"{cfg.get('api_provider', 'API').title()} · {cfg.get('api_model', '')}"
         with self.lock:
             return self.brain_providers.get(brain_id, "")
 
     def is_brain_connected(self, brain_id: str) -> bool:
+        cfg = llm_backends.load_config()
+        backend = cfg.get("brain1_backend" if brain_id == "brain-1" else "brain2_backend", "webui")
+        if backend in ("ollama", "official_api"):
+            return True
         with self.lock:
             return (time.time() - self.last_poll_by_brain.get(brain_id, 0.0)) < 5.0
 
@@ -1091,6 +1176,15 @@ class BodyController:
                 pc_tools.send_virtual_key(vk, steps)
                 return f"Sent media key '{act}' (x{steps}).", None, None
 
+            if tool == "get_ui_tree":
+                return pc_tools.get_ui_tree(args.get("title") or args.get("window_title") or "", int(args.get("max_elements") or 60)), None, None
+
+            if tool == "screen_diff":
+                share = bool(args.get("share_with_gemini", True))
+                path, b64, note = pc_tools.capture_screen_diff(BASE_DIR, args.get("region"))
+                img_url = f"/screenshots/{os.path.basename(path)}"
+                return f"Captured screen diff: {note} -> {path}", (b64 if share else None), img_url
+
             if tool == "screenshot":
                 active_only = bool(args.get("active_window_only", False))
                 annotate = bool(args.get("annotate_ui", True))
@@ -1115,22 +1209,25 @@ class BodyController:
 
             if tool == "click_element":
                 eid = args.get("element_id")
-                if eid is None:
-                    return "Error: 'element_id' is required.", None, None
-                return pc_tools.click_ui_element(int(eid), (args.get("button") or "left").strip().lower()), None, None
+                lbl = str(args.get("target_label") or args.get("query") or "")
+                if eid is None and not lbl:
+                    return "Error: 'element_id' or 'target_label' is required.", None, None
+                return pc_tools.click_ui_element(int(eid or -1), (args.get("button") or "left").strip().lower(), target_label=lbl), None, None
 
             if tool == "bg_click_element":
                 eid = args.get("element_id")
-                if eid is None:
-                    return "Error: 'element_id' is required.", None, None
-                return pc_tools.bg_uia_action(int(eid), action="click"), None, None
+                lbl = str(args.get("target_label") or args.get("query") or "")
+                if eid is None and not lbl:
+                    return "Error: 'element_id' or 'target_label' is required.", None, None
+                return pc_tools.bg_uia_action(int(eid or -1), action="click", target_label=lbl), None, None
 
             if tool == "bg_type_element":
                 eid = args.get("element_id")
                 text = args.get("text", "")
-                if eid is None or not text:
-                    return "Error: 'element_id' and 'text' are required.", None, None
-                return pc_tools.bg_uia_action(int(eid), action="type", text=text), None, None
+                lbl = str(args.get("target_label") or args.get("query") or "")
+                if (eid is None and not lbl) or not text:
+                    return "Error: 'element_id' (or 'target_label') and 'text' are required.", None, None
+                return pc_tools.bg_uia_action(int(eid or -1), action="type", text=text, target_label=lbl), None, None
 
             if tool == "mouse_click":
                 x, y = args.get("x"), args.get("y")
@@ -1237,6 +1334,67 @@ class BodyController:
                     return "Error: missing 'command' for folder watcher.", None, None
                 entry = memory_store.add_watcher(folder, pattern, cmd)
                 return f"Watching '{folder}' ({pattern}) [{entry['id']}].", None, None
+
+            if tool == "hidden_desktop_run":
+                cmd_line = str(args.get("command") or args.get("app_name") or "").strip()
+                dname = str(args.get("desktop_name") or "HINA_WorkerDesktop").strip()
+                res = desktop_worker.launch_on_hidden_desktop(
+                    cmd_line, desktop_name=dname, hidden_window=bool(args.get("hidden", False))
+                )
+                return (
+                    f"Launched PID={res['pid']} on hidden desktop '{res['desktop']}': {res['command']}"
+                    if res.get("ok")
+                    else f"Error: {res.get('error')}"
+                ), None, None
+
+            if tool == "mcp_list_tools":
+                srv = str(args.get("server") or "").strip()
+                tools_list = self.mcp.list_tools(srv)
+                if not tools_list:
+                    return "No MCP tools available (configure an MCP server under Settings -> Plugins & MCP).", None, None
+                lines = [f"[{t['server']}] {t['name']}: {t['description']}" for t in tools_list[:40]]
+                return "\n".join(lines), None, None
+
+            if tool == "mcp_call_tool":
+                srv = str(args.get("server") or "").strip()
+                tname = str(args.get("tool_name") or args.get("key") or "").strip()
+                targs = args.get("arguments") or args.get("args") or {}
+                if not tname:
+                    return "Error: 'tool_name' is required for mcp_call_tool.", None, None
+                return self.mcp.call_tool(srv, tname, targs if isinstance(targs, dict) else {}), None, None
+
+            if tool == "spawn_subagents":
+                subtasks = args.get("subtasks") or []
+                if not isinstance(subtasks, list) or not subtasks:
+                    return "Error: 'subtasks' non-empty list is required.", None, None
+                cfg = llm_backends.load_config()
+
+                def run_one(st: dict) -> str:
+                    name = str(st.get("name") or "worker")
+                    if st.get("tool"):
+                        out_txt, _, _ = self._execute_tool(str(st["tool"]), st.get("args") or {})
+                        return f"[{name} · {st['tool']}]\n{out_txt[:1000]}"
+                    task_txt = str(st.get("task") or st.get("command") or "")
+                    if not task_txt:
+                        return f"[{name}] Error: empty subtask."
+                    backend = str(st.get("backend") or cfg.get("brain2_backend") or "ollama")
+                    if backend == "webui":
+                        backend = "ollama" if cfg.get("ollama_model") else "official_api"
+                    ok, reply_txt, ms = llm_backends.chat_completion(backend, task_txt, cfg=cfg)
+                    return f"[{name} · {backend} · {ms}ms]\n{(reply_txt if ok else 'Error: ' + reply_txt)[:1000]}"
+
+                results = []
+                with ThreadPoolExecutor(max_workers=min(4, len(subtasks))) as pool:
+                    futs = {pool.submit(run_one, s): i for i, s in enumerate(subtasks[:4]) if isinstance(s, dict)}
+                    ordered = [None] * len(futs)
+                    for fut in as_completed(futs):
+                        ordered[futs[fut]] = fut.result()
+                    results = [r for r in ordered if r]
+                return "\n\n---\n\n".join(results)[:pc_tools.MAX_OUTPUT_CHARS], None, None
+
+            plugin_out = plugin_loader.run_plugin_tool(PLUGINS_DIR, tool, args)
+            if plugin_out is not None:
+                return plugin_out, None, None
 
             return f"Error: unsupported tool '{tool}'.", None, None
         except subprocess.TimeoutExpired:
@@ -1434,15 +1592,20 @@ def make_handler(ctrl: BodyController):
             if path == "/ui/state":
                 since = int(qs.get("since", ["0"])[0])
                 avatar_url, _avatar_disk = get_custom_avatar_info()
+                llm_cfg = llm_backends.get_public_config()
+                macro_st = ctrl.macro.status()
                 with ctrl.lock:
                     status = ctrl.current_status
                 self._send_json(200, {
                     "ok": True,
+                    "version": updater.APP_VERSION,
                     "status": status,
                     "brain1_online": ctrl.is_brain_connected("brain-1"),
                     "brain2_online": ctrl.is_brain_connected("brain-2"),
                     "brain1_provider": ctrl.get_provider("brain-1"),
                     "brain2_provider": ctrl.get_provider("brain-2"),
+                    "llm_b1_backend": llm_cfg.get("brain1_backend", "webui"),
+                    "llm_b2_backend": llm_cfg.get("brain2_backend", "webui"),
                     "mini_hud": ctrl.mini_hud,
                     "on_top": ctrl.on_top,
                     "auto_popup": ctrl.auto_popup,
@@ -1462,6 +1625,9 @@ def make_handler(ctrl: BodyController):
                     "builtin_b2_custom_url": ctrl.builtin_brains.custom_urls.get("brain-2", ""),
                     "custom_prompt": memory_store.get_custom_prompt(),
                     "preferences_count": len(memory_store.get_preferences()),
+                    "macro_recording": macro_st["recording"],
+                    "macro_steps": macro_st["step_count"],
+                    "desktop_workers": len(desktop_worker.list_worker_processes()),
                     "events": ctrl.get_events_since(since),
                 })
                 return
@@ -1504,7 +1670,72 @@ def make_handler(ctrl: BodyController):
                 return
 
             if path == "/ui/routines":
-                self._send_json(200, {"ok": True, "routines": memory_store.get_routines()})
+                self._send_json(200, {
+                    "ok": True,
+                    "routines": memory_store.get_routines(),
+                    "marketplace": memory_store.ROUTINE_MARKETPLACE,
+                })
+                return
+
+            if path == "/ui/routines/export":
+                pack = memory_store.export_routines_pack()
+                self._send_json(200, {"ok": True, "pack": pack})
+                return
+
+            if path == "/ui/plugins":
+                self._send_json(200, {"ok": True, **plugin_loader.list_plugins_info(PLUGINS_DIR)})
+                return
+
+            if path == "/ui/mcp":
+                tools_list = []
+                err = ""
+                if qs.get("probe", ["0"])[0] == "1":
+                    try:
+                        tools_list = ctrl.mcp.list_tools(qs.get("server", [""])[0])
+                    except Exception as exc:
+                        err = str(exc)
+                self._send_json(200, {"ok": True, "servers": mcp_client.load_servers(), "tools": tools_list, "error": err})
+                return
+
+            if path == "/ui/llm_backends":
+                self._send_json(200, {
+                    "ok": True,
+                    "config": llm_backends.get_public_config(),
+                    "ollama": llm_backends.probe_ollama(),
+                })
+                return
+
+            if path == "/ui/selectors":
+                self._send_json(200, {"ok": True, **selector_memory.list_selectors()})
+                return
+
+            if path == "/ui/macro":
+                self._send_json(200, {"ok": True, **ctrl.macro.status()})
+                return
+
+            if path == "/ui/desktop_worker":
+                self._send_json(200, {"ok": True, "workers": desktop_worker.list_worker_processes()})
+                return
+
+            if path == "/ui/update/check":
+                self._send_json(200, updater.check_for_updates())
+                return
+
+            if path == "/ui/onboarding_status":
+                lan_ip = pc_tools.get_lan_ip()
+                ollama_info = llm_backends.probe_ollama()
+                plugins_info = plugin_loader.list_plugins_info(PLUGINS_DIR)
+                self._send_json(200, {
+                    "ok": True,
+                    "version": updater.APP_VERSION,
+                    "pin": ctrl.remote_pin,
+                    "lan_url": f"http://{lan_ip}:{PORT}",
+                    "ollama": ollama_info,
+                    "builtin_b1": ctrl.builtin_brains.providers.get("brain-1", "gemini"),
+                    "brain1_online": ctrl.is_brain_connected("brain-1"),
+                    "plugins_count": len(plugins_info["tools"]),
+                    "mcp_count": len(mcp_client.load_servers()),
+                })
                 return
 
             if path == "/ui/preferences":
@@ -1624,6 +1855,113 @@ def make_handler(ctrl: BodyController):
                 if name and cmd:
                     ctrl.add_event("ROUTINE", memory_store.save_routine(name, cmd))
                 self._send_json(200, {"ok": True})
+                return
+
+            if path == "/ui/routines/import":
+                payload = data.get("pack") if "pack" in data else data
+                imported = memory_store.import_routines_pack(payload)
+                if imported:
+                    ctrl.add_event("ROUTINE", f"Imported {len(imported)} routine(s): {', '.join(imported)}")
+                self._send_json(200, {"ok": bool(imported), "imported": imported, "routines": memory_store.get_routines()})
+                return
+
+            if path == "/ui/routines/delete":
+                deleted = memory_store.delete_routine((data.get("name") or "").strip())
+                self._send_json(200, {"ok": deleted, "routines": memory_store.get_routines()})
+                return
+
+            if path == "/ui/plugins/open_dir":
+                if not self._is_local():
+                    self._send_json(403, {"ok": False, "error": "Localhost only"})
+                    return
+                os.makedirs(PLUGINS_DIR, exist_ok=True)
+                subprocess.Popen(["explorer.exe", PLUGINS_DIR])
+                self._send_json(200, {"ok": True, "plugins_dir": PLUGINS_DIR})
+                return
+
+            if path == "/ui/mcp":
+                if not self._is_local():
+                    self._send_json(403, {"ok": False, "error": "Localhost only"})
+                    return
+                act = data.get("action", "save")
+                try:
+                    if act == "remove":
+                        servers = mcp_client.remove_server((data.get("name") or "").strip())
+                        ctrl.mcp.invalidate(data.get("name"))
+                        self._send_json(200, {"ok": True, "servers": servers})
+                    elif act == "probe":
+                        tools_list = ctrl.mcp.list_tools((data.get("name") or "").strip())
+                        self._send_json(200, {"ok": True, "tools": tools_list, "servers": mcp_client.load_servers()})
+                    else:
+                        servers = mcp_client.add_or_update_server(data)
+                        ctrl.mcp.invalidate(data.get("name"))
+                        self._send_json(200, {"ok": True, "servers": servers})
+                except Exception as exc:
+                    self._send_json(400, {"ok": False, "error": str(exc)})
+                return
+
+            if path == "/ui/llm_backends":
+                if not self._is_local():
+                    self._send_json(403, {"ok": False, "error": "Localhost only"})
+                    return
+                act = data.get("action", "save")
+                if act == "test":
+                    backend = data.get("backend") or "ollama"
+                    ok, txt, ms = llm_backends.chat_completion(backend, "Reply with ONLY the word: READY", cfg=llm_backends.load_config())
+                    self._send_json(200, {"ok": ok, "reply": txt, "latency_ms": ms})
+                    return
+                llm_backends.save_config(data)
+                self._send_json(200, {"ok": True, "config": llm_backends.get_public_config(), "ollama": llm_backends.probe_ollama()})
+                return
+
+            if path == "/ui/macro":
+                if not self._is_local():
+                    self._send_json(403, {"ok": False, "error": "Localhost only"})
+                    return
+                act = data.get("action", "status")
+                if act == "start":
+                    st = ctrl.macro.start()
+                    ctrl.set_mascot_state("curious", "scanning", "macro")
+                    ctrl.add_event("INFO", "Watch-Me-Once Macro Recorder started. Perform your workflow clicks, then click Stop & Save.")
+                    self._send_json(200, {"ok": True, **st})
+                elif act == "stop":
+                    res = ctrl.macro.stop_and_compile((data.get("name") or "").strip())
+                    ctrl.set_mascot_state("proud", "proud", "macro", reset_after=4.0)
+                    if res.get("step_count"):
+                        ctrl.add_event("ROUTINE", f"Recorded {res['step_count']} action(s) -> saved routine '{res['name']}'.")
+                    self._send_json(200, res)
+                elif act == "dom_step":
+                    ctrl.macro.add_dom_step(data.get("url", ""), data.get("dom_action", "click"), data.get("selector", ""), data.get("label", ""), data.get("value", ""))
+                    self._send_json(200, {"ok": True, **ctrl.macro.status()})
+                else:
+                    self._send_json(200, {"ok": True, **ctrl.macro.status()})
+                return
+
+            if path == "/ui/desktop_worker":
+                if not self._is_local():
+                    self._send_json(403, {"ok": False, "error": "Localhost only"})
+                    return
+                act = data.get("action", "launch")
+                if act == "cleanup":
+                    msg = desktop_worker.cleanup_desktop((data.get("desktop_name") or "HINA_WorkerDesktop").strip())
+                    self._send_json(200, {"ok": True, "message": msg, "workers": desktop_worker.list_worker_processes()})
+                    return
+                res = desktop_worker.launch_on_hidden_desktop(
+                    (data.get("command") or "notepad.exe").strip(),
+                    desktop_name=(data.get("desktop_name") or "HINA_WorkerDesktop").strip(),
+                    hidden_window=bool(data.get("hidden", False)),
+                )
+                self._send_json(200 if res.get("ok") else 400, res)
+                return
+
+            if path == "/ui/update/apply":
+                if not self._is_local():
+                    self._send_json(403, {"ok": False, "error": "Localhost only"})
+                    return
+                res = updater.download_and_stage_update((data.get("download_url") or "").strip())
+                self._send_json(200 if res.get("ok") else 400, res)
+                if res.get("ok") and res.get("restarting"):
+                    threading.Timer(0.6, lambda: os._exit(0)).start()
                 return
 
             if path == "/ui/undo":
@@ -1875,6 +2213,17 @@ def make_handler(ctrl: BodyController):
             elif path == "/extension/browser_result":
                 ctrl.mark_poll(brain_id)
                 ctrl.set_browser_result(data)
+                self._send_json(200, {"ok": True})
+            elif path == "/extension/heal_selector":
+                selector_memory.upsert_selector(
+                    data.get("scope") or "chrome_dom",
+                    data.get("app_key") or "web",
+                    data.get("label") or "",
+                    css_selector=data.get("css_selector") or "",
+                    healed=True,
+                )
+                selector_memory.record_failure("chrome_dom", data.get("label") or "", "CSS selector fallback", data.get("css_selector") or "")
+                ctrl.add_event("HEALED", f"Self-healed Chrome selector for '{data.get('label')}' -> {data.get('css_selector')}")
                 self._send_json(200, {"ok": True})
             else:
                 self._send_json(404, {"ok": False, "error": "Not found"})

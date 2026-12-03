@@ -90,21 +90,37 @@ async function runBrowserTask(task) {
         args: [task.element_id || null, task.selector || "", task.query || ""],
         func: (eid, selector, query) => {
           let el = null;
+          let usedFallback = false;
           if (eid) el = document.querySelector(`[data-body-dom-id="${eid}"]`);
           if (!el && selector) el = document.querySelector(selector);
           if (!el && query) {
             const q = query.toLowerCase();
-            el = Array.from(document.querySelectorAll("a, button, [role='button']")).find(
-              (c) => (c.innerText || c.getAttribute("aria-label") || "").toLowerCase().includes(q)
+            el = Array.from(document.querySelectorAll("a, button, [role='button'], input[type='submit']")).find(
+              (c) => (c.innerText || c.getAttribute("aria-label") || c.value || "").toLowerCase().includes(q)
             );
+            if (el && selector) usedFallback = true;
           }
-          if (!el) return "Element not found in active tab.";
+          if (!el) return { ok: false, text: "Element not found in active tab." };
           el.scrollIntoView({ block: "center" });
           el.click();
-          return `Clicked DOM element: ${(el.innerText || el.tagName).slice(0, 50)}`;
+          const healedSel = el.id ? `#${el.id}` : (el.getAttribute("aria-label") ? `${el.tagName.toLowerCase()}[aria-label="${el.getAttribute("aria-label")}"]` : "");
+          return {
+            ok: true,
+            healed: usedFallback && Boolean(healedSel),
+            host: location.hostname,
+            label: (query || el.innerText || el.tagName).slice(0, 50),
+            selector: healedSel,
+            text: `Clicked DOM element${usedFallback ? " (self-healed)" : ""}: ${(el.innerText || el.tagName).slice(0, 50)}`
+          };
         }
       });
-      return { ok: true, result };
+      if (result && result.healed) {
+        fetchJson("/extension/heal_selector", {
+          method: "POST",
+          body: JSON.stringify({ scope: "chrome_dom", app_key: result.host, label: result.label, css_selector: result.selector })
+        }).catch(() => {});
+      }
+      return { ok: Boolean(result && result.ok), result: (result && result.text) || "No DOM result" };
     }
 
     if (action === "tab_dom_type") {

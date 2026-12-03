@@ -673,7 +673,7 @@
         <div id="b2Pill" class="brain-pill"><span class="dot"></span><span id="b2Name">Brain 2</span></div>
         <button id="miniBtn" class="icon-btn hide-desktop" onclick="toggleMiniHud()" title="Compact corner HUD">Mini</button>
         <button id="pinBtn" class="icon-btn hide-desktop hide-mini" onclick="togglePinTop()" title="Always on top">Pin</button>
-        <button class="icon-btn hide-desktop hide-mini" onclick="openModal('aiAppModal')" title="Built-in AI Windows (no Chrome needed)">AI App</button>
+        <button class="icon-btn hide-desktop hide-mini" onclick="openModal('aiAppModal'); loadLlmBackends()" title="Built-in AI Windows, Ollama & Official APIs">AI App</button>
         <button class="icon-btn hide-mini" onclick="openModal('liveModal'); startLiveView()" title="Live clickable remote screen">Live</button>
         <button id="hinaBtn" class="icon-btn active hide-mini" onclick="toggleHina()" title="Show/hide Hina companion">Hina</button>
         <button id="phoneBtn" class="icon-btn hide-desktop hide-mini" onclick="openModal('phoneModal'); loadRemoteInfo()">Phone</button>
@@ -742,6 +742,7 @@
             <button id="alwaysListenBtn" class="chip" onclick="toggleAlwaysListen()">∞ Always Listen</button>
             <button class="chip" onclick="shareScreen()">🖥 Screen</button>
             <button id="dualBtn" class="chip" onclick="toggleDualBrain()">⚡ Dual-Brain</button>
+            <button id="macroBtn" class="chip" onclick="toggleMacroRecord()" title="Watch-Me-Once Macro Recorder">⏺ Rec</button>
             <select id="modeSelect" class="chip" onchange="pushSettings()" title="Brain Mode Profile" style="background:var(--surface);">
               <option value="pilot">PC Pilot</option>
               <option value="coder">Coder</option>
@@ -913,6 +914,17 @@
           <input id="activeWinChk" type="checkbox" onchange="pushSettings()" />
         </div>
         <div class="setting-row">
+          <div>
+            <strong>Ecosystem, Background &amp; Updates</strong>
+            <div id="updateStatusNote" style="color:var(--muted);font-size:12px;">v2.0.0 · Plugins, MCP servers, SQLite selectors &amp; Hidden Desktop Worker</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="icon-btn" onclick="closeModal('settingsModal'); openEcosystemModal()">Plugins &amp; MCP</button>
+            <button class="icon-btn" onclick="checkAppUpdates()">Check Updates</button>
+            <button class="icon-btn" onclick="closeModal('settingsModal'); openOnboardingWizard()">Setup Wizard</button>
+          </div>
+        </div>
+        <div class="setting-row">
           <div><strong>Utilities</strong></div>
           <div style="display:flex;gap:6px;">
             <button class="icon-btn" onclick="closeModal('settingsModal'); openModal('clipModal'); loadClipboardHistory()">Clipboard History</button>
@@ -923,20 +935,40 @@
     </div>
   </div>
 
-  <!-- Routines Modal -->
+  <!-- Routines, Marketplace & Macro Recorder Modal -->
   <div id="routinesModal" class="modal-backdrop" onclick="if(event.target===this) closeModal('routinesModal')">
-    <div class="modal">
+    <div class="modal" style="max-width:600px;">
       <div class="modal-head">
-        <span>Saved Routines</span>
+        <span>Routines, Marketplace &amp; Macro Recorder</span>
         <button class="icon-btn" onclick="closeModal('routinesModal')">Close</button>
       </div>
       <div class="modal-body">
+        <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:8px;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <div>
+              <strong>"Watch Me Once" Macro Recorder</strong>
+              <div id="macroStatusText" style="color:var(--muted);font-size:12px;">Click Record, perform your PC steps once, then convert to a HINA Routine</div>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button id="macroModalRecBtn" class="icon-btn" onclick="toggleMacroRecord()">Start Recording</button>
+            </div>
+          </div>
+          <input id="macroNameInput" class="field-input" placeholder="Macro routine name (optional, e.g. Morning Workflow)" />
+        </div>
         <div style="display:flex;gap:8px;">
           <input id="newRoutineName" class="field-input" placeholder="Name (e.g. Work Mode)" style="flex:1;" />
           <input id="newRoutineCmd" class="field-input" placeholder="Command..." style="flex:2;" />
           <button class="icon-btn" onclick="addRoutine()">Save</button>
         </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <button class="icon-btn" onclick="exportRoutinesJson()">Export .json</button>
+          <input id="importRoutineFile" type="file" accept=".json" style="display:none;" onchange="importRoutinesFile(this.files[0])" />
+          <button class="icon-btn" onclick="document.getElementById('importRoutineFile').click()">Import .json</button>
+        </div>
+        <div style="font-size:12px;color:var(--muted);font-weight:600;">Your Saved Routines</div>
         <div id="routinesList" style="display:flex;flex-direction:column;gap:8px;"></div>
+        <div style="font-size:12px;color:var(--muted);font-weight:600;margin-top:6px;">Community Routine Packs (1-Click Install)</div>
+        <div id="marketplaceList" style="display:flex;flex-direction:column;gap:8px;max-height:200px;overflow-y:auto;"></div>
       </div>
     </div>
   </div>
@@ -1046,9 +1078,126 @@
           </div>
           <div id="chromeBridgeInfo" style="display:none;color:var(--muted);font-size:12px;line-height:1.45;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:8px;"></div>
         </div>
+        <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:8px;border-top:1px solid var(--border);padding-top:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <div>
+              <strong>Hybrid Backends: Local Ollama &amp; Official APIs</strong>
+              <div id="ollamaProbeBadge" style="color:var(--muted);font-size:12px;">Pair free WebUI Brains with offline Ollama (~0.2s) or OpenAI/Gemini/Claude keys</div>
+            </div>
+            <button class="icon-btn" onclick="loadLlmBackends()">Refresh</button>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <select id="b1BackendSel" class="field-input" style="flex:1;" title="Brain 1 Execution Backend">
+              <option value="webui">B1: Browser WebUI (Free)</option>
+              <option value="ollama">B1: Local Ollama (Offline)</option>
+              <option value="official_api">B1: Official API</option>
+            </select>
+            <select id="b2BackendSel" class="field-input" style="flex:1;" title="Brain 2 Execution Backend">
+              <option value="webui">B2: Browser WebUI (Free)</option>
+              <option value="ollama">B2: Local Ollama (Offline)</option>
+              <option value="official_api">B2: Official API</option>
+            </select>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;">
+            <span>Fast Ollama Router (auto-route non-image tasks when Ollama is running)</span>
+            <input id="fastRouterChk" type="checkbox" />
+          </div>
+          <div style="display:flex;gap:6px;">
+            <input id="ollamaUrlInput" class="field-input" placeholder="http://127.0.0.1:11434" style="flex:2;" />
+            <input id="ollamaModelInput" class="field-input" placeholder="Model (e.g. llama3.2)" style="flex:1;" />
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <select id="apiProviderSel" class="field-input" style="flex:1;">
+              <option value="openai">OpenAI / Compatible</option>
+              <option value="gemini">Google Gemini API</option>
+              <option value="anthropic">Anthropic Claude API</option>
+            </select>
+            <input id="apiModelInput" class="field-input" placeholder="gpt-4o-mini / gemini-2.5-flash" style="flex:1;" />
+          </div>
+          <input id="apiBaseUrlInput" class="field-input" placeholder="API Base URL (for OpenAI-compatible endpoints)" />
+          <div style="display:flex;gap:6px;">
+            <input id="apiKeyInput" class="field-input" type="password" placeholder="API Key (optional if using WebUI or Ollama)" style="flex:1;" />
+            <button class="icon-btn" onclick="saveLlmBackends()">Save Backends</button>
+          </div>
+        </div>
         <p style="color:var(--muted);font-size:12px;line-height:1.45;">
-          Log into each AI once inside its built-in window—or click <strong>Open in Chrome</strong> to use your already signed-in Chrome browser via HINA Bridge!
+          Log into each AI once inside its built-in window, click <strong>Open in Chrome</strong>, or switch to <strong>Local Ollama / Official API</strong> above!
         </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ecosystem, Plugins, MCP, Virtual Desktop & Self-Healing Selectors Modal -->
+  <div id="ecosystemModal" class="modal-backdrop" onclick="if(event.target===this) closeModal('ecosystemModal')">
+    <div class="modal" style="max-width:640px;">
+      <div class="modal-head">
+        <span>Plugins SDK, MCP Servers, Background Desktop &amp; SQLite Memory</span>
+        <button class="icon-btn" onclick="closeModal('ecosystemModal')">Close</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong>Plugins (`plugins/*.py`)</strong>
+          <div style="display:flex;gap:6px;">
+            <button class="icon-btn" onclick="api('/ui/plugins/open_dir','POST',{})">Open Folder</button>
+            <button class="icon-btn" onclick="loadEcosystem()">Reload</button>
+          </div>
+        </div>
+        <div id="pluginsList" style="display:flex;flex-direction:column;gap:6px;"></div>
+
+        <hr style="border:none;border-top:1px solid var(--border);" />
+        <strong>MCP Servers (stdio or HTTP JSON-RPC 2.0)</strong>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <input id="mcpNameInput" class="field-input" placeholder="Name (e.g. filesystem)" style="flex:1;" />
+          <input id="mcpCmdInput" class="field-input" placeholder="Command (e.g. npx) or https:// URL" style="flex:2;" />
+          <input id="mcpArgsInput" class="field-input" placeholder="Args space-sep (optional)" style="flex:2;" />
+          <button class="icon-btn" onclick="addMcpServer()">Add Server</button>
+        </div>
+        <div id="mcpList" style="display:flex;flex-direction:column;gap:6px;"></div>
+
+        <hr style="border:none;border-top:1px solid var(--border);" />
+        <strong>Hidden Windows Virtual Desktop Worker (`CreateDesktopW`)</strong>
+        <div style="display:flex;gap:6px;">
+          <input id="dwCmdInput" class="field-input" placeholder="App/script (e.g. notepad.exe)" style="flex:2;" />
+          <button class="icon-btn" onclick="launchDesktopWorker()">Launch Hidden</button>
+          <button class="icon-btn" onclick="cleanupDesktopWorkers()">Cleanup</button>
+        </div>
+        <div id="dwList" style="color:var(--muted);font-size:12px;"></div>
+
+        <hr style="border:none;border-top:1px solid var(--border);" />
+        <strong>Self-Healing UIA / DOM Selectors (`SQLite`)</strong>
+        <div id="selectorsList" style="display:flex;flex-direction:column;gap:6px;max-height:130px;overflow-y:auto;font-size:12px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 1-Click Interactive Onboarding Wizard -->
+  <div id="onboardingModal" class="modal-backdrop" onclick="if(event.target===this) finishOnboarding()">
+    <div class="modal" style="max-width:520px;">
+      <div class="modal-head">
+        <span>Welcome to HINA v2.0 — 30-Second Setup</span>
+        <button class="icon-btn" onclick="finishOnboarding()">Skip</button>
+      </div>
+      <div class="modal-body">
+        <div id="onboardProbeBox" style="padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);font-size:12.5px;line-height:1.5;">
+          Scanning your PC for Ollama, built-in AI windows, Plugins &amp; Phone Remote PIN...
+        </div>
+        <div class="setting-row">
+          <div>
+            <strong>1. Choose Your Preferred AI Backend</strong>
+            <div style="color:var(--muted);font-size:12px;">Use Built-in Chrome/WebView for free, or switch to Ollama/API anytime in AI App</div>
+          </div>
+          <button class="icon-btn" onclick="closeModal('onboardingModal'); openModal('aiAppModal'); loadLlmBackends()">Configure</button>
+        </div>
+        <div class="setting-row">
+          <div>
+            <strong>2. Phone Remote PWA PIN</strong>
+            <div id="onboardPinText" style="color:var(--muted);font-size:12px;">PIN: ------</div>
+          </div>
+          <button class="icon-btn" onclick="closeModal('onboardingModal'); openModal('phoneModal'); loadRemoteInfo()">View Phone Setup</button>
+        </div>
+        <button class="icon-btn" style="justify-content:center;padding:11px;background:#fff;color:#000;font-weight:700;" onclick="runOnboardingDemo()">
+          3. Finish &amp; Run Safe System Health Demo
+        </button>
       </div>
     </div>
   </div>
@@ -1498,19 +1647,96 @@
       list.innerHTML = "";
       const entries = Object.entries(data.routines || {});
       if (!entries.length) {
-        list.innerHTML = `<div style="color:var(--muted)">No saved routines yet. Add one above!</div>`;
-        return;
+        list.innerHTML = `<div style="color:var(--muted)">No saved routines yet. Add one above or install a Community Pack below!</div>`;
+      } else {
+        for (const [name, cmd] of entries) {
+          const row = document.createElement("div");
+          row.className = "routine-item";
+          row.innerHTML = `<div><strong>${escapeHtml(name)}</strong><div style="color:var(--muted);font-size:12px;">${escapeHtml(cmd)}</div></div>`;
+          const btns = document.createElement("div");
+          btns.style.display = "flex";
+          btns.style.gap = "5px";
+          const runBtn = document.createElement("button");
+          runBtn.className = "icon-btn";
+          runBtn.textContent = "Run";
+          runBtn.onclick = () => { closeModal("routinesModal"); quickSend(cmd); };
+          const delBtn = document.createElement("button");
+          delBtn.className = "icon-btn";
+          delBtn.textContent = "×";
+          delBtn.onclick = async () => { await api("/ui/routines/delete", "POST", { name }); loadRoutines(); };
+          btns.appendChild(runBtn);
+          btns.appendChild(delBtn);
+          row.appendChild(btns);
+          list.appendChild(row);
+        }
       }
-      for (const [name, cmd] of entries) {
-        const row = document.createElement("div");
-        row.className = "routine-item";
-        row.innerHTML = `<div><strong>${escapeHtml(name)}</strong><div style="color:var(--muted);font-size:12px;">${escapeHtml(cmd)}</div></div>`;
-        const runBtn = document.createElement("button");
-        runBtn.className = "icon-btn";
-        runBtn.textContent = "Run";
-        runBtn.onclick = () => { closeModal("routinesModal"); quickSend(cmd); };
-        row.appendChild(runBtn);
-        list.appendChild(row);
+      const mList = document.getElementById("marketplaceList");
+      if (mList) {
+        mList.innerHTML = "";
+        for (const item of (data.marketplace || [])) {
+          const row = document.createElement("div");
+          row.className = "routine-item";
+          row.innerHTML = `<div><strong>${escapeHtml(item.name)}</strong> <span style="color:var(--muted);font-size:11px;">[${escapeHtml(item.category)}]</span><div style="color:var(--muted);font-size:12px;">${escapeHtml(item.description)}</div></div>`;
+          const instBtn = document.createElement("button");
+          instBtn.className = "icon-btn";
+          instBtn.textContent = "Install";
+          instBtn.onclick = async () => {
+            await api("/ui/routines/import", "POST", { pack: { routines: [{ name: item.name, command: item.command }] } });
+            loadRoutines();
+          };
+          row.appendChild(instBtn);
+          mList.appendChild(row);
+        }
+      }
+      const mSt = await api("/ui/macro");
+      updateMacroUi(mSt);
+    }
+
+    async function exportRoutinesJson() {
+      const data = await api("/ui/routines/export");
+      const blob = new Blob([JSON.stringify(data.pack, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "hina_routines_pack.json";
+      a.click();
+    }
+
+    async function importRoutinesFile(file) {
+      if (!file) return;
+      const txt = await file.text();
+      const parsed = JSON.parse(txt);
+      await api("/ui/routines/import", "POST", { pack: parsed });
+      loadRoutines();
+    }
+
+    let isMacroRecording = false;
+    function updateMacroUi(st) {
+      isMacroRecording = Boolean(st && (st.recording || st.macro_recording));
+      const cnt = (st && (st.step_count ?? st.macro_steps)) || 0;
+      const btn = document.getElementById("macroBtn");
+      const mBtn = document.getElementById("macroModalRecBtn");
+      const note = document.getElementById("macroStatusText");
+      if (btn) {
+        btn.classList.toggle("active", isMacroRecording);
+        btn.textContent = isMacroRecording ? `⏹ Stop (${cnt})` : "⏺ Rec";
+      }
+      if (mBtn) mBtn.textContent = isMacroRecording ? `Stop & Save (${cnt})` : "Start Recording";
+      if (note && isMacroRecording) note.textContent = `Recording live... ${cnt} action(s) captured so far.`;
+    }
+
+    async function toggleMacroRecord() {
+      if (!isMacroRecording) {
+        const res = await api("/ui/macro", "POST", { action: "start" });
+        updateMacroUi(res);
+      } else {
+        const nameBox = document.getElementById("macroNameInput");
+        const nm = nameBox ? nameBox.value.trim() : "";
+        const res = await api("/ui/macro", "POST", { action: "stop", name: nm });
+        if (nameBox) nameBox.value = "";
+        updateMacroUi({ recording: false, step_count: 0 });
+        if (document.getElementById("routinesModal").classList.contains("open")) loadRoutines();
+        hinaOverrideUntil = Date.now() + 3500;
+        setHinaVisual("proud", true, `Saved '${res.name}' (${res.step_count} steps)!`, "proud");
       }
     }
 
@@ -1790,10 +2016,187 @@
             setHinaVisual("curious", Boolean(res.is_speaking), (ev.message || "Remembered!").slice(0, 90), "curious");
           } else if (t === "USER" || t === "USER+SCREEN") {
             setHinaVisual("thinking", false, "Ooh, on it! Sending to your AI Brain~", "thinking");
+          } else if (t === "HEALED") {
+            hinaOverrideUntil = Date.now() + 3500;
+            setHinaVisual("smug", false, "Heh, UI moved—I self-healed that selector~", "smug");
           }
         }
+        updateMacroUi(res);
       } catch (_e) {}
     }, 450);
+
+    async function loadLlmBackends() {
+      const data = await api("/ui/llm_backends");
+      const cfg = data.config || {};
+      document.getElementById("b1BackendSel").value = cfg.brain1_backend || "webui";
+      document.getElementById("b2BackendSel").value = cfg.brain2_backend || "webui";
+      document.getElementById("fastRouterChk").checked = Boolean(cfg.fast_router_enabled);
+      document.getElementById("ollamaUrlInput").value = cfg.ollama_url || "http://127.0.0.1:11434";
+      document.getElementById("ollamaModelInput").value = cfg.ollama_model || "llama3.2";
+      document.getElementById("apiProviderSel").value = cfg.api_provider || "openai";
+      document.getElementById("apiBaseUrlInput").value = cfg.api_base_url || "https://api.openai.com/v1";
+      document.getElementById("apiModelInput").value = cfg.api_model || "gpt-4o-mini";
+      document.getElementById("apiKeyInput").value = cfg.api_key_masked || "";
+      const badge = document.getElementById("ollamaProbeBadge");
+      if (data.ollama && data.ollama.available) {
+        const models = (data.ollama.models || []).slice(0, 4).join(", ") || "ready";
+        badge.textContent = `Ollama ONLINE (${models})`;
+        badge.style.color = "#4ade80";
+      } else {
+        badge.textContent = "Ollama offline locally — Built-in WebUI Brains & Official APIs ready";
+        badge.style.color = "var(--muted)";
+      }
+    }
+
+    async function saveLlmBackends() {
+      await api("/ui/llm_backends", "POST", {
+        brain1_backend: document.getElementById("b1BackendSel").value,
+        brain2_backend: document.getElementById("b2BackendSel").value,
+        fast_router_enabled: document.getElementById("fastRouterChk").checked,
+        ollama_url: document.getElementById("ollamaUrlInput").value.trim(),
+        ollama_model: document.getElementById("ollamaModelInput").value.trim(),
+        api_provider: document.getElementById("apiProviderSel").value,
+        api_base_url: document.getElementById("apiBaseUrlInput").value.trim(),
+        api_model: document.getElementById("apiModelInput").value.trim(),
+        api_key: document.getElementById("apiKeyInput").value.trim(),
+      });
+      loadLlmBackends();
+      hinaOverrideUntil = Date.now() + 2600;
+      setHinaVisual("proud", true, "Saved hybrid LLM backend routing~", "proud");
+    }
+
+    async function openEcosystemModal() {
+      openModal("ecosystemModal");
+      loadEcosystem();
+    }
+
+    async function loadEcosystem() {
+      const pData = await api("/ui/plugins");
+      const pList = document.getElementById("pluginsList");
+      pList.innerHTML = (pData.tools || []).length
+        ? pData.tools.map((t) => `<div class="routine-item"><div><strong>${escapeHtml(t.name)}</strong> <span style="color:var(--muted);font-size:11px;">(${escapeHtml(t.file)})</span><div style="color:var(--muted);font-size:12px;">${escapeHtml(t.description)}</div></div></div>`).join("")
+        : `<div style="color:var(--muted);font-size:12px;">No plugins in plugins/ yet.</div>`;
+
+      const mData = await api("/ui/mcp");
+      const mList = document.getElementById("mcpList");
+      const srvs = mData.servers || [];
+      mList.innerHTML = "";
+      if (!srvs.length) {
+        mList.innerHTML = `<div style="color:var(--muted);font-size:12px;">No MCP servers added yet (e.g. npx @modelcontextprotocol/server-filesystem).</div>`;
+      } else {
+        for (const s of srvs) {
+          const row = document.createElement("div");
+          row.className = "routine-item";
+          row.innerHTML = `<div><strong>${escapeHtml(s.name)}</strong><div style="color:var(--muted);font-size:12px;">${escapeHtml(s.url || (s.command + " " + (s.args || []).join(" ")))}</div></div>`;
+          const btns = document.createElement("div");
+          btns.style.display = "flex";
+          btns.style.gap = "5px";
+          const testBtn = document.createElement("button");
+          testBtn.className = "icon-btn";
+          testBtn.textContent = "Test";
+          testBtn.onclick = async () => {
+            const res = await api("/ui/mcp", "POST", { action: "probe", name: s.name });
+            alert(res.ok ? `MCP '${s.name}' tools (${(res.tools || []).length}):\n` + (res.tools || []).map((t) => "- " + t.name).join("\n") : (res.error || "Probe failed"));
+          };
+          const delBtn = document.createElement("button");
+          delBtn.className = "icon-btn";
+          delBtn.textContent = "×";
+          delBtn.onclick = async () => { await api("/ui/mcp", "POST", { action: "remove", name: s.name }); loadEcosystem(); };
+          btns.appendChild(testBtn);
+          btns.appendChild(delBtn);
+          row.appendChild(btns);
+          mList.appendChild(row);
+        }
+      }
+
+      const dw = await api("/ui/desktop_worker");
+      document.getElementById("dwList").textContent = (dw.workers || []).length
+        ? "Spawned workers: " + dw.workers.map((w) => `PID ${w.pid} (${w.command})`).join(", ")
+        : "No active hidden-desktop processes.";
+
+      const sel = await api("/ui/selectors");
+      const sList = document.getElementById("selectorsList");
+      sList.innerHTML = (sel.selectors || []).length
+        ? sel.selectors.slice(0, 15).map((r) => `<div style="color:var(--muted);">[${escapeHtml(r.scope)}] <strong>${escapeHtml(r.target_label)}</strong> (${escapeHtml(r.app_key)}) · hits=${r.success_count}, healed=${r.healed_count}</div>`).join("")
+        : `<div style="color:var(--muted);">Selector DB empty — populates as UIA/OCR runs.</div>`;
+    }
+
+    async function addMcpServer() {
+      const name = document.getElementById("mcpNameInput").value.trim();
+      const target = document.getElementById("mcpCmdInput").value.trim();
+      const rawArgs = document.getElementById("mcpArgsInput").value.trim();
+      if (!name || !target) return;
+      const isUrl = target.startsWith("http://") || target.startsWith("https://");
+      await api("/ui/mcp", "POST", {
+        action: "save",
+        name,
+        command: isUrl ? "" : target,
+        url: isUrl ? target : "",
+        args: rawArgs ? rawArgs.split(/\s+/) : [],
+        enabled: true,
+      });
+      document.getElementById("mcpNameInput").value = "";
+      document.getElementById("mcpCmdInput").value = "";
+      document.getElementById("mcpArgsInput").value = "";
+      loadEcosystem();
+    }
+
+    async function launchDesktopWorker() {
+      const command = document.getElementById("dwCmdInput").value.trim() || "notepad.exe";
+      const res = await api("/ui/desktop_worker", "POST", { action: "launch", command });
+      if (!res.ok) alert(res.error || "Launch failed");
+      loadEcosystem();
+    }
+
+    async function cleanupDesktopWorkers() {
+      await api("/ui/desktop_worker", "POST", { action: "cleanup" });
+      loadEcosystem();
+    }
+
+    async function checkAppUpdates() {
+      const note = document.getElementById("updateStatusNote");
+      note.textContent = "Checking GitHub Releases...";
+      const res = await api("/ui/update/check");
+      if (!res.ok) {
+        note.textContent = `Check failed: ${res.error}`;
+        return;
+      }
+      if (res.update_available && res.download_url && res.frozen) {
+        if (confirm(`HINA v${res.latest_version} is available! Download and restart now?`)) {
+          await api("/ui/update/apply", "POST", { download_url: res.download_url });
+        }
+      } else if (res.update_available) {
+        note.textContent = `Update available: v${res.latest_version} — download at ${res.release_url}`;
+      } else {
+        note.textContent = `Up to date (v${res.current_version}).`;
+      }
+    }
+
+    async function openOnboardingWizard() {
+      openModal("onboardingModal");
+      const info = await api("/ui/onboarding_status");
+      document.getElementById("onboardPinText").textContent = `PIN: ${info.pin} · ${info.lan_url}`;
+      const oll = info.ollama && info.ollama.available ? `Online (${(info.ollama.models || []).slice(0, 2).join(", ") || "ready"})` : "Not detected (Built-in WebView ready)";
+      document.getElementById("onboardProbeBox").innerHTML =
+        `<strong>Version:</strong> v${escapeHtml(info.version || "2.0.0")}<br>` +
+        `<strong>Built-in Brain:</strong> ${escapeHtml(info.builtin_b1 || "gemini")} (${info.brain1_online ? "Connected" : "Open AI App to Sign In"})<br>` +
+        `<strong>Local Ollama:</strong> ${escapeHtml(oll)}<br>` +
+        `<strong>Plugins Loaded:</strong> ${info.plugins_count || 0} · <strong>MCP Servers:</strong> ${info.mcp_count || 0}`;
+    }
+
+    function finishOnboarding() {
+      localStorage.setItem("hina_onboarded_v2", "1");
+      closeModal("onboardingModal");
+    }
+
+    function runOnboardingDemo() {
+      finishOnboarding();
+      quickSend("Check CPU, RAM, and free disk space on all drives");
+    }
+
+    if (isLocalHost && localStorage.getItem("hina_onboarded_v2") !== "1") {
+      setTimeout(() => { openOnboardingWizard().catch(() => {}); }, 700);
+    }
   </script>
   <script type="module">
     import { Hina3DController } from "/hina3d.js";

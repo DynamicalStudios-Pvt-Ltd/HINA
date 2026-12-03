@@ -1,5 +1,22 @@
 # Changelog
 
+## v2.0.0 — Full Autonomous Ecosystem, Hybrid LLM Routing & Background Execution
+
+- **Ecosystem & Extensibility (`mcp_client.py`, `plugin_loader.py`, `plugins/`):**
+  - **Native MCP Client:** Connects HINA to any stdio or HTTP JSON-RPC 2.0 Model Context Protocol server (`tools/list`, `tools/call`) via **Settings -> Plugins & MCP**.
+  - **Drop-In Plugins SDK (`plugins/*.py`):** Drop a Python tool script with a docstring and `run(args)` into `plugins/` to expose custom tools automatically (`file_hash`, `port_check` included).
+  - **Community Routine Marketplace & Packs:** 1-click install curated routines (`Auto-organize Downloads`, `Daily PC Health & Disk Report`, `Git PR & Code Review`, `Daily Recon Scan`, `Focus Desk Clean Sweep`), plus `.json` export & import inside **Routines**.
+- **True Background & Multi-Task Execution (`desktop_worker.py`, `pc_tools.py`):**
+  - **Hidden Windows Virtual Desktop Worker (`CreateDesktopW`):** Launch apps/scripts on an isolated desktop (`HINA_WorkerDesktop`) without touching your main screen (`hidden_desktop_run`).
+  - **Parallel Sub-Agents (`spawn_subagents`):** Run up to 4 concurrent tool/LLM sub-tasks in parallel via `ThreadPoolExecutor`.
+  - **UIA Tree First + Smart Screen-Diff (`get_ui_tree`, `screen_diff`):** Structured Windows UIA accessibility trees with zero image cost, plus `ImageChops.difference` cropped bounding-box screen diffs.
+- **Persistent Intelligence & Learning (`selector_memory.py`, `macro_recorder.py`):**
+  - **SQLite Self-Healing Selectors (`data/hina_selectors.db`):** Automatic WinRT OCR + DOM fallback when UI elements move/break, healing and persisting coordinates/CSS selectors automatically.
+  - **"Watch Me Once" Macro Recorder (`⏺ Rec`):** Record desktop clicks/UIA elements and convert captured workflows straight into editable HINA Routines.
+- **Hybrid Backends, Onboarding & Auto-Updater (`llm_backends.py`, `updater.py`, `installer/HINA_Setup.iss`):**
+  - **Local Ollama + Official APIs + Free Browser WebUI:** Mix and match WebView2/Chrome Brains with offline **Ollama** (`127.0.0.1:11434`) or **OpenAI / Gemini / Anthropic** REST APIs, plus an optional Fast Ollama UI Router.
+  - **30-Second Onboarding Wizard & Auto-Updater:** Auto-detects Ollama/WebUI/Plugins/Remote PIN on first launch, runs a safe system demo, checks GitHub Releases for updates (`/ui/update/check`), and includes an Inno Setup Windows installer recipe (`installer/HINA_Setup.iss`) ready for Authenticode signing.
+
 ## v1.2.1 — Clean Chat Replies, Adaptive Hermes Memory, Any-Chatbot Support & `.glb`/`.gltf` Characters
 
 - **Clean Conversational Replies (`HINA` / `DONE`):** Replaced raw JSON cards and `"replied without JSON block"` warnings with natural conversational replies; non-JSON responses in both built-in AI windows and Chrome Extension now reset status cleanly to `Idle · Ready` and trigger animated `chat` reactions.

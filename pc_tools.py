@@ -14,7 +14,10 @@ from ctypes import wintypes
 from datetime import datetime
 
 import pyperclip
-from PIL import ImageGrab
+from PIL import Image, ImageChops, ImageGrab
+
+import memory_store
+import selector_memory
 
 MAX_OUTPUT_CHARS = 4500
 
@@ -80,6 +83,7 @@ ORGANIZE_BUCKETS = {
 }
 
 LAST_UI_ELEMENTS: dict[int, dict] = {}
+LAST_DIFF_FRAME = None
 STARTUP_LNK = os.path.expandvars(r"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\HINA.lnk")
 
 
@@ -415,19 +419,182 @@ def capture_screenshot(
     return out_path, b64, "\n".join(legend_lines)
 
 
-def click_ui_element(element_id: int, button: str = "left") -> str:
-    if element_id not in LAST_UI_ELEMENTS:
-        return f"Error: UI element #{element_id} not found. Run 'screenshot' first."
-    info = LAST_UI_ELEMENTS[element_id]
-    win32_mouse_click(info["x"], info["y"], button)
-    return f"Clicked element [{element_id}] ({info['label']}) at ({info['x']}, {info['y']})."
+def click_ui_element(element_id: int, button: str = "left", target_label: str = "") -> str:
+    if element_id in LAST_UI_ELEMENTS:
+        info = LAST_UI_ELEMENTS[element_id]
+        win32_mouse_click(info["x"], info["y"], button)
+        lbl = info.get("name") or info.get("label") or target_label
+        if lbl:
+            selector_memory.upsert_selector("uia", "desktop", lbl, control_type=info.get("ct", ""), automation_id=info.get("aid", ""), x=info["x"], y=info["y"])
+        return f"Clicked element [{element_id}] ({info['label']}) at ({info['x']}, {info['y']})."
+    healed = _heal_uia_by_ocr(target_label)
+    if healed:
+        hx, hy, src = healed
+        win32_mouse_click(hx, hy, button)
+        return f"Self-healed target '{target_label}' via {src} and clicked at ({hx}, {hy})."
+    return f"Error: UI element #{element_id} not found. Run 'get_ui_tree' or 'screenshot' first."
 
 
-def bg_uia_action(element_id: int, action: str = "click", text: str = "") -> str:
+def _heal_uia_by_ocr(target_label: str) -> tuple[int, int, str] | None:
+    lbl = (target_label or "").strip()
+    if not lbl:
+        return None
+    base_dir = memory_store.get_app_dir()
+    ocr_out = ocr_screen(base_dir)
+    low = lbl.lower()
+    for line in ocr_out.splitlines():
+        if line.startswith("(") and ")" in line:
+            coords, txt = line[1:].split(")", 1)
+            if low in txt.lower():
+                try:
+                    hx, hy = [int(p.strip()) for p in coords.split(",", 1)]
+                    selector_memory.upsert_selector("uia", "desktop", lbl, x=hx, y=hy, healed=True)
+                    selector_memory.record_failure("uia", lbl, "UIA element miss", f"healed_via_ocr ({hx},{hy})")
+                    return hx, hy, "WinRT OCR"
+                except Exception:
+                    continue
+    cached = selector_memory.lookup_selector("uia", "desktop", lbl)
+    if cached and cached.get("x") and cached.get("y"):
+        return int(cached["x"]), int(cached["y"]), "SQLite selector cache"
+    return None
+
+
+def get_ui_tree(window_title: str = "", max_elements: int = 60) -> str:
+    """Fast structured Windows UIA accessibility tree inspection with zero image overhead."""
+    global LAST_UI_ELEMENTS
+    target_hwnd = 0
+    resolved_title = window_title or "foreground"
+    if window_title:
+        m = find_window(window_title)
+        if m:
+            target_hwnd, resolved_title = m[0], m[1]
+    root_expr = (
+        f"$root = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]({target_hwnd})); "
+        if target_hwnd
+        else (
+            "$root = [System.Windows.Automation.AutomationElement]::FocusedElement; "
+            "if ($null -eq $root) { $root = [System.Windows.Automation.AutomationElement]::RootElement } "
+            "else { "
+            "  $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker; "
+            "  while ($true) { "
+            "    $p = $walker.GetParent($root); "
+            "    if ($null -eq $p -or $p -eq [System.Windows.Automation.AutomationElement]::RootElement) { break }; "
+            "    $root = $p "
+            "  } "
+            "}; "
+        )
+    )
+    cap = max(10, min(int(max_elements or 60), 120))
+    ps = (
+        "Add-Type -AssemblyName UIAutomationClient; "
+        "Add-Type -AssemblyName UIAutomationTypes; "
+        f"{root_expr}"
+        "$cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::IsOffscreenProperty, $false); "
+        "$els = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond); "
+        "$idx = 1; $items = @(); "
+        "foreach ($el in $els) { "
+        f"  if ($idx -gt {cap}) {{ break }}; "
+        "  $ct = $el.Current.ControlType.ProgrammaticName -replace 'ControlType\\.', ''; "
+        "  if ($ct -notin @('Button','Edit','Hyperlink','MenuItem','TabItem','CheckBox','ComboBox','Text')) { continue }; "
+        "  $rect = $el.Current.BoundingRectangle; "
+        "  if ($rect.Width -lt 6 -or $rect.Height -lt 6 -or [double]::IsInfinity($rect.Left)) { continue }; "
+        "  $name = ($el.Current.Name -replace '[\\r\\n]+', ' ').Trim(); "
+        "  if (-not $name -and $ct -eq 'Text') { continue }; "
+        "  if ($name.Length -gt 45) { $name = $name.Substring(0, 45) }; "
+        "  $aid = ($el.Current.AutomationId -replace '[\\r\\n]+', ' ').Trim(); "
+        "  $cx = [int]($rect.Left + $rect.Width / 2); $cy = [int]($rect.Top + $rect.Height / 2); "
+        "  $items += [PSCustomObject]@{ id=$idx; x=$cx; y=$cy; w=[int]$rect.Width; h=[int]$rect.Height; ct=$ct; name=$name; aid=$aid; label=\"$ct`: $name\" }; "
+        "  $idx++ "
+        "}; "
+        "Write-Output ('UIA_TREE:' + (ConvertTo-Json -InputObject @($items) -Compress));"
+    )
+    out = run_ps(ps, timeout=20)
+    if "UIA_TREE:" not in out:
+        return f"UIA tree unavailable for '{resolved_title}': {out}"
+    after = out.split("UIA_TREE:", 1)[1].strip()
+    raw_json = after.splitlines()[0] if after else "[]"
+    try:
+        parsed = json.loads(raw_json) if raw_json else []
+        if isinstance(parsed, dict):
+            parsed = [parsed]
+    except Exception:
+        return "UIA tree parse returned empty."
+    LAST_UI_ELEMENTS = {}
+    lines = [f"Window UIA Tree ({resolved_title}) — {len(parsed)} interactive elements (ZERO screenshot cost):"]
+    for item in parsed:
+        eid = int(item["id"])
+        LAST_UI_ELEMENTS[eid] = {
+            "x": int(item["x"]),
+            "y": int(item["y"]),
+            "ct": item.get("ct", ""),
+            "name": item.get("name", ""),
+            "aid": item.get("aid", ""),
+            "label": item.get("label", ""),
+        }
+        aid_part = f" aid={item['aid']}" if item.get("aid") else ""
+        lines.append(f"[{eid}] {item['ct']}: \"{item.get('name', '')}\"{aid_part} @({item['x']},{item['y']})")
+        if item.get("name"):
+            selector_memory.upsert_selector(
+                "uia", resolved_title[:60], item["name"],
+                control_type=item.get("ct", ""), automation_id=item.get("aid", ""),
+                x=int(item["x"]), y=int(item["y"]),
+            )
+    return "\n".join(lines)[:MAX_OUTPUT_CHARS]
+
+
+def capture_screen_diff(base_dir: str, region: list[int] | None = None) -> tuple[str, str | None, str]:
+    """Capture a lightweight cropped bounding-box screen diff (or custom [x,y,w,h] crop)."""
+    global LAST_DIFF_FRAME
+    out_dir = os.path.join(base_dir, "screenshots")
+    os.makedirs(out_dir, exist_ok=True)
+    out_path = os.path.join(out_dir, f"diff_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png")
+    try:
+        cur = ImageGrab.grab().convert("RGB")
+    except Exception:
+        try:
+            jpg_bytes, _, _ = capture_live_jpeg(max_width=1920)
+            cur = Image.open(io.BytesIO(jpg_bytes)).convert("RGB")
+        except Exception as exc:
+            return f"Screen diff unavailable: {exc}", None, ""
+    bbox = None
+    note = ""
+    if isinstance(region, (list, tuple)) and len(region) == 4:
+        rx, ry, rw, rh = [int(v) for v in region]
+        bbox = (max(0, rx), max(0, ry), min(cur.width, rx + max(20, rw)), min(cur.height, ry + max(20, rh)))
+        note = f"Cropped region bbox={bbox}"
+    elif LAST_DIFF_FRAME is not None and LAST_DIFF_FRAME.size == cur.size:
+        diff = ImageChops.difference(LAST_DIFF_FRAME, cur)
+        bbox = diff.getbbox()
+        if bbox:
+            pad = 24
+            bbox = (max(0, bbox[0] - pad), max(0, bbox[1] - pad), min(cur.width, bbox[2] + pad), min(cur.height, bbox[3] + pad))
+            note = f"Changed bounding_box={bbox} ({bbox[2]-bbox[0]}x{bbox[3]-bbox[1]})"
+    LAST_DIFF_FRAME = cur
+    cropped = cur.crop(bbox) if bbox else cur
+    if not bbox:
+        if cropped.width > 1280:
+            cropped = cropped.resize((1280, int(cropped.height * (1280 / cropped.width))))
+        note = f"Initial/unchanged baseline capture ({cropped.width}x{cropped.height})"
+    cropped.save(out_path, format="PNG", optimize=True)
+    with open(out_path, "rb") as f:
+        b64 = base64.b64encode(f.read()).decode("ascii")
+    return out_path, b64, note
+
+
+def bg_uia_action(element_id: int, action: str = "click", text: str = "", target_label: str = "") -> str:
     if element_id not in LAST_UI_ELEMENTS:
-        return f"Error: UI element #{element_id} not found. Run 'screenshot' first."
+        healed = _heal_uia_by_ocr(target_label)
+        if healed:
+            hx, hy, src = healed
+            win32_mouse_click(hx, hy, "left")
+            if action == "type" and text:
+                pyperclip.copy(text)
+                win32_hotkey(["ctrl", "v"])
+            return f"Self-healed '{target_label}' via {src} at ({hx}, {hy}) and executed {action}."
+        return f"Error: UI element #{element_id} not found. Run 'get_ui_tree' or 'screenshot' first."
     info = LAST_UI_ELEMENTS[element_id]
     cx, cy = info["x"], info["y"]
+    lbl = info.get("name") or info.get("label") or target_label
     esc_text = text.replace("'", "''")
     ps = (
         "Add-Type -AssemblyName UIAutomationClient; "
@@ -455,7 +622,17 @@ def bg_uia_action(element_id: int, action: str = "click", text: str = "") -> str
         )
     out = run_ps(ps, timeout=15)
     if "_OK" in out:
+        if lbl:
+            selector_memory.upsert_selector("uia", "desktop", lbl, control_type=info.get("ct", ""), automation_id=info.get("aid", ""), x=cx, y=cy)
         return f"Background UIA {action} succeeded on [{element_id}] ({info['label']}) without moving mouse."
+    healed = _heal_uia_by_ocr(lbl)
+    if healed:
+        hx, hy, src = healed
+        win32_mouse_click(hx, hy, "left")
+        if action == "type" and text:
+            pyperclip.copy(text)
+            win32_hotkey(["ctrl", "v"])
+        return f"UIA missed; self-healed '{lbl}' via {src} at ({hx}, {hy}) and executed {action}."
     if action == "click":
         win32_mouse_click(cx, cy, "left")
         return f"UIA pattern unsupported; fell back to cursor click at ({cx}, {cy})."

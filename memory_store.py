@@ -82,8 +82,96 @@ def save_routine(name: str, command: str) -> str:
     return f"Saved routine '{name}'"
 
 
+def delete_routine(name: str) -> bool:
+    data = load_memory()
+    if name in data.get("routines", {}):
+        del data["routines"][name]
+        save_memory_data(data)
+        return True
+    return False
+
+
 def get_routines() -> dict:
     return load_memory().get("routines", {})
+
+
+ROUTINE_MARKETPLACE = [
+    {
+        "name": "Auto-organize Downloads",
+        "category": "Productivity",
+        "author": "DynamicalStudios",
+        "description": "Sort messy ~/Downloads files cleanly into Images, Documents, Archives, Installers, and Code.",
+        "command": "Use organize_folder on my Downloads folder (~\\Downloads) and summarize what files were sorted.",
+    },
+    {
+        "name": "Daily PC Health & Disk Report",
+        "category": "System",
+        "author": "DynamicalStudios",
+        "description": "Check CPU load, RAM free, C/D drive free space, and top heavy processes.",
+        "command": "Run system_stats and list_processes, then give a brief health check summary with recommendations.",
+    },
+    {
+        "name": "Git PR & Code Review",
+        "category": "Developer",
+        "author": "DynamicalStudios",
+        "description": "Inspect git status, diff stats, and recent commits in the workspace to flag issues.",
+        "command": "Run git_tool status, diff, and log in the workspace and review any uncommitted changes carefully.",
+    },
+    {
+        "name": "Daily Recon Scan",
+        "category": "Security",
+        "author": "DynamicalStudios",
+        "description": "List listening local ports, active startup programs, and top network/memory consumers.",
+        "command": "Run run_powershell to list listening TCP ports (Get-NetTCPConnection -State Listen) and high-memory processes cleanly.",
+    },
+    {
+        "name": "Focus Desk Clean Sweep",
+        "category": "Automation",
+        "author": "DynamicalStudios",
+        "description": "Report open windows cleanly and suggest closing noisy background apps.",
+        "command": "Run manage_window list and clipboard_history, then summarize what windows are open right now.",
+    },
+]
+
+
+def export_routines_pack() -> dict:
+    return {
+        "format": "hina-routine-pack-v1",
+        "routines": [
+            {"name": k, "command": v, "author": "local"}
+            for k, v in get_routines().items()
+        ],
+    }
+
+
+def import_routines_pack(payload: object) -> list[str]:
+    imported: list[str] = []
+    if isinstance(payload, dict) and "routines" in payload:
+        raw_items = payload["routines"]
+        if isinstance(raw_items, dict):
+            items = [{"name": k, "command": v} for k, v in raw_items.items()]
+        elif isinstance(raw_items, list):
+            items = raw_items
+        else:
+            items = []
+    elif isinstance(payload, dict) and "name" in payload and "command" in payload:
+        items = [payload]
+    elif isinstance(payload, list):
+        items = payload
+    else:
+        items = []
+
+    data = load_memory()
+    for it in items:
+        if isinstance(it, dict):
+            nm = str(it.get("name") or "").strip()
+            cmd = str(it.get("command") or "").strip()
+            if nm and cmd:
+                data["routines"][nm] = cmd
+                imported.append(nm)
+    if imported:
+        save_memory_data(data)
+    return imported
 
 
 def save_skill(name: str, recipe: str) -> str:

@@ -19,33 +19,39 @@
 
 ## 📖 Overview
 
-**HINA** transforms your favorite web AI accounts (**Gemini, ChatGPT, Claude, Grok, DeepSeek, and Perplexity**) into a local-first Windows desktop operator—without requiring paid API tokens.
-
-Your chosen AI acts as the **Brain**, while HINA's local Windows engine (`body_app.py` / `HINA.exe`) executes real actions on your PC, reads your screen via Windows UI Automation & offline OCR, manages files with automatic undo backups, and reports results back in a loop until the task is complete.
+**HINA** turns your free web AI sessions (**Gemini, ChatGPT, Claude, Grok, DeepSeek, Perplexity, Copilot, Le Chat, Qwen, or any custom URL**), **local Ollama**, and **official APIs (OpenAI / Gemini / Anthropic)** into an autonomous, self-healing Windows desktop pilot + interactive 3D anime companion.
 
 ---
 
-## 🧠 Supported AI Brains (Built-in + Chrome)
+## 🧠 Hybrid Multi-Brain Backends
 
-| Provider | Built-in App Window | Chrome Extension | Persistent Login |
-| --- | :---: | :---: | :---: |
-| **Google Gemini** | ✅ | ✅ | ✅ |
-| **OpenAI ChatGPT** | ✅ | ✅ | ✅ |
-| **Anthropic Claude** | ✅ | ✅ | ✅ |
-| **xAI Grok** | ✅ | ✅ | ✅ |
-| **DeepSeek** | ✅ | ✅ | ✅ |
-| **Perplexity** | ✅ | ✅ | ✅ |
-
-- **Standalone Mode (Default):** Sign in once inside **HINA** (**AI App → Open / Sign In**). Sessions persist locally in `data/webview_profile/`.
-- **⚡ Dual-Brain Mode:** Pair **Brain 1 (Builder)** + **Brain 2 (Reviewer)**—even across different AI providers (e.g., **ChatGPT + Claude** or **2× Gemini**)—to write, run, test, and refine code automatically over configurable rounds, with **Steer** to chime in mid-run and **Stop** anytime.
+| Backend | Setup | Cost | Notes |
+| --- | --- | :---: | --- |
+| **Built-in WebView2 Brains** | Sign in once (**AI App**) | Free | Persistent cookies in `data/webview_profile/` |
+| **Chrome Extension Bridge** | Load unpacked `chrome_extension/` | Free | Active tab DOM inspection & self-healing CSS fallback |
+| **Local Ollama** | `http://127.0.0.1:11434` | Free / Offline | ~0.2s–2s local routing, vision & parallel sub-agents |
+| **Official REST APIs** | API Key in **AI App** | Pay-per-use | OpenAI (and OpenAI-compatible), Gemini API, Anthropic Claude API |
+| **⚡ Dual-Brain & Parallel Subagents** | Builder ↔ Reviewer + `spawn_subagents` | Hybrid | Pair any 2 Brains + run up to 4 parallel workers simultaneously |
 
 ---
 
 ## 🌸 Meet Hina (Interactive 3D Anime Companion)
 
-- **3D Cel-Shaded Stage (`Three.js` + `@pixiv/three-vrm`):** Full-body articulated 3D anime **Hina** walks across the composer bar, sits dangling her legs, tracks your mouse cursor, blinks naturally, and lip-syncs during speech.
-- **Synced Live to PC Work:** Opens a glowing **holo-laptop** when running PowerShell/code (`coding`), activates an **AR scanner visor** during `screenshot`/`ocr_screen`, pulls out a **holo-phone** for `android_adb`, floats thinking cubes, and celebrates completions (`done`).
-- **Playful & Interactive:** Drag her across the stage, click/poke her for anime comedy expressions (`>_<`), use quick behavior pills (`Walk` / `Sit` / `Vibe`), enable the **transparent Desktop Companion** window (even over other apps), or load your own custom **`.vrm`** anime avatar in **Settings**.
+- **3D Cel-Shaded Stage (`Three.js` + `@pixiv/three-vrm`):** Full-body articulated 3D anime **Hina** walks across the composer bar, sits swinging her legs, tracks your mouse cursor, blinks naturally, lip-syncs during speech, and reacts with **8+ expressions** (`happy`, `excited`, `smug`, `curious`, `shy`, `proud`, `sleepy`, `clumsy`).
+- **Synced Live to PC Work:** Opens a glowing **holo-laptop** during coding tasks, activates an **AR scanner visor** during `get_ui_tree`/`screenshot`, pulls out a **holo-phone** for `android_adb`, floats thinking cubes, and celebrates completions (`done`).
+- **Bring Your Own 3D Character As-Is:** Upload any **`.vrm`, `.glb`, or `.gltf`** character in **Settings**—HINA preserves your model's original meshes, materials, textures, and embedded animations while normalizing scale automatically.
+
+---
+
+## ⚡ v2.0 Ecosystem, Intelligence & Background Engine
+
+- **MCP (Model Context Protocol) Client (`mcp_client.py`):** Connect any stdio or HTTP JSON-RPC 2.0 MCP server (`mcp_list_tools`, `mcp_call_tool`) from **Settings -> Plugins & MCP**.
+- **Drop-In Python Plugin SDK (`plugins/`):** Drop `.py` tools with a docstring and `run(args)` into `plugins/` to expose new capabilities automatically (`file_hash`, `port_check` included).
+- **Community Routine Marketplace (`Routines`):** 1-click install curated packs, **Watch-Me-Once Macro Recorder (`⏺ Rec`)**, and `.json` routine pack import/export.
+- **UIA Tree First + Smart Screen-Diff (`get_ui_tree`, `screen_diff`):** Fast structured Windows UIA tree queries without heavy full-screen images, plus cropped bounding-box diffs when vision is needed.
+- **Self-Healing SQLite Selectors (`data/hina_selectors.db`):** Automatic WinRT OCR + Chrome DOM fallback repairs broken selectors and remembers them across runs.
+- **Hidden Windows Virtual Desktop (`desktop_worker.py`):** Launch background workers cleanly via Win32 `CreateDesktopW` (`hidden_desktop_run`) without disturbing your main screen.
+- **Onboarding Wizard, Auto-Updater & Installer (`updater.py`, `installer/HINA_Setup.iss`):** 30-second first-launch setup, GitHub Releases 1-click update check/apply, and Inno Setup installer script (supports Authenticode `SignTool` integration to clear Windows SmartScreen).
 
 ---
 
@@ -132,20 +138,28 @@ python body_app.py
 
 ```text
 HINA/
-├── body_app.py          # Core HTTP/LAN server, scheduler, tray, Dual-Brain orchestration, WebView2 launcher
-├── brain_webview.py     # Built-in multi-AI WebView runner & JS DOM injectors
-├── pc_tools.py          # Win32 input, UIA background control, WinRT OCR, git, power, ADB, live JPEG
-├── memory_store.py      # Persistent notes, routines, skills, history, undo checkpoints, schedules
+├── body_app.py          # Core HTTP/LAN server, scheduler, tray, Dual-Brain & swarm orchestration
+├── brain_webview.py     # Built-in multi-AI WebView2 runner, custom URL support & DOM injectors
+├── llm_backends.py      # Local Ollama + Official OpenAI / Gemini / Anthropic REST API client
+├── mcp_client.py        # Stdio & HTTP JSON-RPC 2.0 Model Context Protocol (MCP) client
+├── plugin_loader.py     # Dynamic Python plugin SDK (`plugins/*.py`)
+├── desktop_worker.py    # Win32 CreateDesktopW hidden Virtual Desktop process runner
+├── selector_memory.py   # SQLite self-healing UIA & Chrome DOM selector database
+├── macro_recorder.py    # "Watch Me Once" click/UIA workflow recorder -> HINA routine
+├── updater.py           # GitHub Releases version check & 1-click self-updater
+├── pc_tools.py          # UIA tree, cropped screen-diff, OCR self-healing, Win32, git, power, ADB
+├── memory_store.py      # Adaptive preferences, custom prompts, routines marketplace & undo stack
 ├── telegram_bridge.py   # Stdlib Telegram Bot long-poller + sendPhoto
 ├── Launch_HINA.vbs      # Windowless source launcher
+├── plugins/             # Drop-in custom Python tool scripts (`quick_hash.py`, `port_check.py`)
+├── installer/           # Inno Setup Windows installer script (`HINA_Setup.iss`)
 ├── ui/
-│   ├── index.html       # Pure-black UI, interactive 3D Hina stage, Live Screen, modals, mobile PWA
-│   ├── hina3d.js        # Three.js cel-shaded anime Hina rig, holo-props, locomotion & .vrm loader
+│   ├── index.html       # Pure-black UI, Onboarding, Ecosystem, Marketplace, 3D stage, Mobile PWA
+│   ├── hina3d.js        # Three.js anime Hina rig, 8+ expressions, .vrm/.glb/.gltf as-is loader
 │   ├── pet.html         # Transparent always-on-top Desktop Companion window
 │   ├── vendor/          # Bundled offline Three.js + @pixiv/three-vrm runtime
-│   ├── manifest.webmanifest
-│   ├── icon.svg / app.ico / company_logo.png
-└── chrome_extension/    # Optional HINA Bridge MV3 Chrome Extension for multi-AI + active tab DOM control
+│   └── manifest.webmanifest / app.ico / company_logo.png
+└── chrome_extension/    # Optional HINA Bridge MV3 Chrome Extension with self-healing DOM control
 ```
 
 ---
