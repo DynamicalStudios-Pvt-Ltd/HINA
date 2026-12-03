@@ -13,10 +13,30 @@ import sys
 import threading
 import time
 import urllib.parse
+import urllib.request
 import webbrowser
 from ctypes import wintypes
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+_SINGLE_INSTANCE_MUTEX = None
+
+
+def _ensure_single_instance() -> bool:
+    global _SINGLE_INSTANCE_MUTEX
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    _SINGLE_INSTANCE_MUTEX = k32.CreateMutexW(None, False, "Local\\DynamicalStudios_HINA_SingleInstance")
+    if ctypes.get_last_error() == 183:
+        try:
+            urllib.request.urlopen("http://127.0.0.1:8765/ui/show", timeout=2).read()
+        except Exception:
+            pass
+        return False
+    return True
+
+
+if __name__ == "__main__" and not _ensure_single_instance():
+    sys.exit(0)
 
 import pyperclip
 import pystray
@@ -135,10 +155,12 @@ def open_url_in_chrome(url: str):
 def apply_pure_black_titlebar(title: str = "HINA"):
     """Force Windows 11 title bar to pure OLED black (#000000) via DWM."""
     try:
-        match = pc_tools.find_window(title)
-        if not match:
-            return
-        hwnd, _ = match
+        hwnd = ctypes.windll.user32.FindWindowW(None, title)
+        if not hwnd:
+            match = pc_tools.find_window(title)
+            if not match:
+                return
+            hwnd, _ = match
         dwmapi = ctypes.windll.dwmapi
         dark = ctypes.c_int(1)
         black = ctypes.c_int(0x00000000)
@@ -1143,10 +1165,16 @@ class BodyController:
     def show_window(self):
         if not self.window:
             return
-        if not self.window_visible:
-            self.window.show()
-            self.window_visible = True
-            apply_pure_black_titlebar("HINA")
+        self.window.show()
+        self.window_visible = True
+        apply_pure_black_titlebar("HINA")
+        try:
+            hwnd = ctypes.windll.user32.FindWindowW(None, "HINA")
+            if hwnd:
+                ctypes.windll.user32.ShowWindow(hwnd, 9)
+                ctypes.windll.user32.SetForegroundWindow(hwnd)
+        except Exception:
+            pass
 
     def toggle_window_visibility(self):
         if not self.window:
@@ -1181,6 +1209,32 @@ class BodyController:
         if visible is None:
             visible = not self.pet_visible
         self.pet_visible = bool(visible)
+        if self.pet_visible and not self.pet_window:
+            user32 = ctypes.windll.user32
+            pet_w, pet_h = 340, 340
+            pet_x = max(0, user32.GetSystemMetrics(0) - pet_w - 28)
+            pet_y = max(0, user32.GetSystemMetrics(1) - pet_h - 68)
+            pet_win = webview.create_window(
+                "Desktop Companion",
+                f"http://{LOCAL_HOST}:{PORT}/pet",
+                width=pet_w,
+                height=pet_h,
+                x=pet_x,
+                y=pet_y,
+                transparent=True,
+                frameless=True,
+                on_top=True,
+            )
+
+            def on_pet_closing():
+                if self.builtin_brains.quitting:
+                    return True
+                self.set_desktop_pet(False)
+                return False
+
+            pet_win.events.closing += on_pet_closing
+            self.pet_window = pet_win
+            return
         if not self.pet_window:
             return
         if self.pet_visible:
@@ -1285,6 +1339,12 @@ def make_handler(ctrl: BodyController):
                         self._send_bytes("image/png", f.read())
                 else:
                     self._send_json(404, {"ok": False, "error": "Screenshot not found"})
+                return
+
+            if path == "/ui/show":
+                if self._is_local():
+                    ctrl.show_window()
+                self._send_json(200, {"ok": True})
                 return
 
             if path == "/ui/state":
@@ -1748,31 +1808,6 @@ def main():
         background_color="#000000",
     )
     ctrl.window = window
-    user32 = ctypes.windll.user32
-    pet_w, pet_h = 340, 340
-    pet_x = max(0, user32.GetSystemMetrics(0) - pet_w - 28)
-    pet_y = max(0, user32.GetSystemMetrics(1) - pet_h - 68)
-    pet_win = webview.create_window(
-        "HINA Desktop Companion",
-        f"http://{LOCAL_HOST}:{PORT}/pet",
-        width=pet_w,
-        height=pet_h,
-        x=pet_x,
-        y=pet_y,
-        transparent=True,
-        frameless=True,
-        on_top=True,
-        hidden=True,
-    )
-
-    def on_pet_closing():
-        if ctrl.builtin_brains.quitting:
-            return True
-        ctrl.set_desktop_pet(False)
-        return False
-
-    pet_win.events.closing += on_pet_closing
-    ctrl.pet_window = pet_win
     ctrl.builtin_brains.create_initial_windows()
 
     def on_closed():
@@ -1796,9 +1831,14 @@ def main():
     window.events.closed += on_closed
 
     def on_shown():
+        if not ctrl.pet_visible and ctrl.pet_window:
+            try:
+                ctrl.pet_window.hide()
+            except Exception:
+                pass
         ctrl.builtin_brains.start_loop()
         for _ in range(10):
-            if pc_tools.find_window("HINA"):
+            if ctypes.windll.user32.FindWindowW(None, "HINA") or pc_tools.find_window("HINA"):
                 apply_pure_black_titlebar("HINA")
                 break
             time.sleep(0.15)

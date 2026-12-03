@@ -998,10 +998,10 @@ export class Hina3DController {
     this.vrmVersion = -1;
 
     this.worldSpanX = mode === "pet" ? 0.45 : 2.35;
-    this.posX = mode === "pet" ? 0 : 1.05;
+    this.posX = mode === "pet" ? 0 : 1.75;
     this.posY = 0;
     this.targetX = this.posX;
-    this.facing = -0.32;
+    this.facing = -0.35;
     this.idleBehavior = "relax";
     this.behaviorUntil = 4.5;
     this.activity = "idle";
