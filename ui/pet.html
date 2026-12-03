@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>HINA Companion</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent !important;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      user-select: none;
+    }
+    .pet-wrap {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background: transparent;
+    }
+    #petCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      background: transparent;
+    }
+    .pet-drag-bar {
+      position: absolute;
+      top: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(12, 12, 16, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 999px;
+      padding: 4px 10px;
+      opacity: 0;
+      transition: opacity 0.2s;
+      z-index: 20;
+    }
+    .pet-wrap:hover .pet-drag-bar { opacity: 1; }
+    .drag-grip {
+      font-size: 11px;
+      color: #d4d4d8;
+      cursor: move;
+      padding: 2px 4px;
+    }
+    .mini-pill-btn {
+      border: none;
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      font-size: 11px;
+      padding: 3px 7px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .mini-pill-btn:hover { background: rgba(167, 139, 250, 0.35); }
+    .pet-hitbox {
+      position: absolute;
+      cursor: pointer;
+      z-index: 10;
+    }
+    .pet-bubble {
+      position: absolute;
+      bottom: 92%;
+      left: 50%;
+      transform: translateX(-50%);
+      width: max-content;
+      max-width: 220px;
+      background: rgba(12, 12, 18, 0.92);
+      border: 1px solid rgba(167, 139, 250, 0.45);
+      border-radius: 12px;
+      padding: 6px 10px;
+      color: #f4f4f6;
+      font-size: 11.5px;
+      line-height: 1.3;
+      text-align: center;
+      pointer-events: none;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+    .pet-wrap:hover .pet-bubble,
+    .pet-bubble.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="pet-wrap">
+    <div class="pet-drag-bar">
+      <span class="drag-grip pywebview-drag-region">⠿ Drag Hina</span>
+      <button class="mini-pill-btn" onclick="petAction('walk')">Walk</button>
+      <button class="mini-pill-btn" onclick="petAction('sit')">Sit</button>
+      <button class="mini-pill-btn" onclick="hidePet()">Hide</button>
+    </div>
+    <canvas id="petCanvas"></canvas>
+    <div id="petHitBox" class="pet-hitbox">
+      <div id="petBubble" class="pet-bubble">Working right beside you~</div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { Hina3DController } from "/hina3d.js";
+
+    const POKE_LINES = [
+      "Eek! Focus mode—don't distract me~",
+      "Hehe, need me to check your screen or write code?",
+      "Sitting right here watching your PC work cleanly!",
+      "Tap me again and I'll drop a virtual semicolon!"
+    ];
+
+    let bubbleUntil = Date.now() + 4500;
+    const bubbleEl = document.getElementById("petBubble");
+    const showBubble = (text, ms = 4000) => {
+      if (text) bubbleEl.textContent = text;
+      bubbleUntil = Date.now() + ms;
+      bubbleEl.classList.add("show");
+    };
+
+    const pet3d = new Hina3DController({
+      canvas: document.getElementById("petCanvas"),
+      hitBoxEl: document.getElementById("petHitBox"),
+      mode: "pet",
+      onClick: async () => {
+        const line = POKE_LINES[Math.floor(Math.random() * POKE_LINES.length)];
+        showBubble(line, 3800);
+        pet3d.setState({ mood: "clumsy", activity: "clumsy", speaking: true });
+        try {
+          await fetch("/ui/poke", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ line, mood: "clumsy" })
+          });
+        } catch (_e) {}
+      }
+    });
+
+    window.petAction = (kind) => {
+      pet3d.triggerBehavior(kind);
+      showBubble(kind === "sit" ? "Taking a comfy seat~" : "Strolling around!", 2200);
+    };
+    window.hidePet = async () => {
+      await fetch("/ui/pet_window", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ desktop_pet: false })
+      });
+    };
+
+    const ACT_CAPTIONS = {
+      coding: "Typing commands & code~",
+      scanning: "Scanning your PC screen!",
+      mobile: "Checking Android via ADB~",
+      browser: "Browsing & managing tabs~",
+      thinking: "Thinking up the next step...",
+      happy: "Task complete!! ✨",
+      clumsy: "Whoopsie—fixing that!"
+    };
+
+    let lastSeq = 0;
+    setInterval(async () => {
+      try {
+        const res = await fetch(`/ui/state?since=${lastSeq}`).then((r) => r.json());
+        if (Date.now() > bubbleUntil) bubbleEl.classList.remove("show");
+        const act = res.mascot_activity || "idle";
+        pet3d.setState({
+          mood: res.mascot_mood || "idle",
+          activity: act,
+          speaking: res.is_speaking,
+          enabled: res.anime_companion !== false,
+          avatarUrl: res.avatar_url || "",
+          avatarVersion: res.avatar_version || 0,
+        });
+        if (act !== "idle" && ACT_CAPTIONS[act]) {
+          showBubble(ACT_CAPTIONS[act], 2500);
+        }
+        for (const ev of (res.events || [])) {
+          lastSeq = Math.max(lastSeq, ev.id);
+        }
+      } catch (_e) {}
+    }, 450);
+  </script>
+</body>
+</html>

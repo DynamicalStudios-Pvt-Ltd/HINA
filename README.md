@@ -41,11 +41,11 @@ Your chosen AI acts as the **Brain**, while HINA's local Windows engine (`body_a
 
 ---
 
-## 🌸 Meet Hina (Built-in Companion)
+## 🌸 Meet Hina (Interactive 3D Anime Companion)
 
-- **Pure-Black Aesthetic:** Minimalist `#000000` OLED desktop UI with matching Windows 11 DWM dark title bar.
-- **Live Expressions:** Blinks naturally and shifts moods (`idle`, `thinking`, `working`, `clumsy`, `happy`) with speech-synced mouth movement during TTS replies.
-- **Interactive & Clumsy:** Click/poke Hina anytime for cute reactions, or toggle her on/off via **Hina** in the top bar or **Settings**.
+- **3D Cel-Shaded Stage (`Three.js` + `@pixiv/three-vrm`):** Full-body articulated 3D anime **Hina** walks across the composer bar, sits dangling her legs, tracks your mouse cursor, blinks naturally, and lip-syncs during speech.
+- **Synced Live to PC Work:** Opens a glowing **holo-laptop** when running PowerShell/code (`coding`), activates an **AR scanner visor** during `screenshot`/`ocr_screen`, pulls out a **holo-phone** for `android_adb`, floats thinking cubes, and celebrates completions (`done`).
+- **Playful & Interactive:** Drag her across the stage, click/poke her for anime comedy expressions (`>_<`), use quick behavior pills (`Walk` / `Sit` / `Vibe`), enable the **transparent Desktop Companion** window (even over other apps), or load your own custom **`.vrm`** anime avatar in **Settings**.
 
 ---
 
@@ -139,7 +139,10 @@ HINA/
 ├── telegram_bridge.py   # Stdlib Telegram Bot long-poller + sendPhoto
 ├── Launch_HINA.vbs      # Windowless source launcher
 ├── ui/
-│   ├── index.html       # Pure-black UI, Hina SVG companion, Live Screen, modals, mobile PWA
+│   ├── index.html       # Pure-black UI, interactive 3D Hina stage, Live Screen, modals, mobile PWA
+│   ├── hina3d.js        # Three.js cel-shaded anime Hina rig, holo-props, locomotion & .vrm loader
+│   ├── pet.html         # Transparent always-on-top Desktop Companion window
+│   ├── vendor/          # Bundled offline Three.js + @pixiv/three-vrm runtime
 │   ├── manifest.webmanifest
 │   ├── icon.svg / app.ico / company_logo.png
 └── chrome_extension/    # Optional HINA Bridge MV3 Chrome Extension for multi-AI + active tab DOM control

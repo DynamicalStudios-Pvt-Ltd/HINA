@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.2.0 — Interactive 3D Living & Working Hina (`Three.js` + `.vrm`)
+
+- **Interactive 3D Anime Companion (`ui/hina3d.js`):** Replaced the flat 2D sprite with an articulated cel-shaded 3D anime **Hina** featuring twin buns, ribbons, headset, dynamic anime eye/mouth expressions, cursor tracking, blinking, and TTS lip-sync.
+- **Walks, Sits & Works With Your PC:** Hina autonomously walks, sits swinging her legs on the composer ledge, vibes, reacts when dragged or poked, and summons glowing 3D **holo-laptop** (`coding`), **AR scanner** (`scanning`), **holo-phone** (`android_adb`), and **celebration sparkles** (`done`) synced live to backend tool execution.
+- **Transparent Desktop Companion (`ui/pet.html`):** Toggleable frameless transparent overlay window (`Settings` / hover bar / System Tray) so Hina stays on your Windows screen while other apps run.
+- **Custom `.vrm` Avatar Loader:** Upload any `.vrm` anime avatar in **Settings** (`/ui/avatar`) with automatic bone mapping and height normalization.
+- **OAuth & Chrome Bridge Login Fixes:** Native WebView2 OAuth popup support, timeout recovery, and 1-click **Open in Chrome** fallback inside **AI App**.
+
 ## v1.1.0 — Rebranded to HINA (DynamicalStudios Private Limited)
 
 - **Rebranded as HINA (`HINA.exe`):** Renamed the desktop application, WebView windows (`HINA · BRAIN-1` / `HINA · BRAIN-2`), system tray, Chrome extension (`HINA Bridge`), PWA (`HINA Remote`), wake word (`"Hey Hina"` + legacy `"Hey Body"`), and repository (`DynamicalStudios-Pvt-Ltd/HINA`).

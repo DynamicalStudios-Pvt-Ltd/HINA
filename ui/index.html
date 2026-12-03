@@ -554,90 +554,96 @@
       .quick-grid { grid-template-columns: 1fr; }
       header { padding: 0 10px; }
       .composer-wrap { padding: 6px 10px 12px; }
-      .hina-dock { display: none !important; }
+      .hina-stage { height: 150px; bottom: 102px; }
     }
 
-    /* Interactive Anime Companion (Hina) */
-    .hina-dock {
+    /* Interactive 3D Anime Companion Stage (Hina) */
+    .hina-stage {
       position: fixed;
-      left: 16px;
-      bottom: 132px;
+      left: 0;
+      right: 0;
+      bottom: 112px;
+      height: 220px;
       z-index: 40;
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 6px;
+      pointer-events: none;
+      overflow: visible;
+    }
+
+    body.mini-hud .hina-stage {
+      bottom: 84px;
+      height: 150px;
+    }
+
+    .hina-stage.hidden { display: none; }
+
+    #hina3dCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
       pointer-events: none;
     }
 
-    body.mini-hud .hina-dock {
-      left: auto;
-      right: 10px;
-      bottom: 92px;
-      transform: scale(0.75);
-      transform-origin: bottom right;
+    .hina-hitbox {
+      position: absolute;
+      pointer-events: auto;
+      cursor: grab;
+      user-select: none;
     }
-
-    .hina-dock.hidden { display: none; }
+    .hina-hitbox:active { cursor: grabbing; }
 
     .hina-bubble {
-      pointer-events: auto;
-      max-width: 210px;
-      background: rgba(15, 15, 20, 0.94);
+      position: absolute;
+      bottom: calc(100% + 4px);
+      left: 50%;
+      transform: translateX(-50%);
+      width: max-content;
+      max-width: 230px;
+      background: rgba(14, 14, 20, 0.94);
       border: 1px solid rgba(167, 139, 250, 0.45);
-      border-radius: 14px 14px 14px 4px;
-      padding: 8px 11px;
+      border-radius: 14px;
+      padding: 7px 11px;
       font-size: 12px;
       line-height: 1.35;
       color: var(--text);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);
+      text-align: center;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.72);
+      pointer-events: none;
       transition: opacity 0.2s, transform 0.2s;
     }
 
-    .hina-avatar {
+    .hina-quickbar {
+      position: absolute;
+      top: calc(100% - 8px);
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 4px;
+      padding: 3px 6px;
+      border-radius: 999px;
+      background: rgba(14, 14, 20, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      opacity: 0;
       pointer-events: auto;
-      width: 96px;
-      height: 104px;
+      transition: opacity 0.18s;
+      white-space: nowrap;
+    }
+
+    .hina-hitbox:hover .hina-quickbar { opacity: 1; }
+
+    .hina-qbtn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 10.5px;
+      padding: 2px 6px;
+      border-radius: 999px;
       cursor: pointer;
-      user-select: none;
-      filter: drop-shadow(0 6px 18px rgba(167, 139, 250, 0.28));
-      animation: hinaFloat 3.2s ease-in-out infinite;
     }
 
-    .hina-avatar.clumsy {
-      animation: hinaWobble 0.45s ease-in-out 2;
+    .hina-qbtn:hover {
+      background: rgba(167, 139, 250, 0.28);
+      color: #fff;
     }
-
-    .hina-avatar.working {
-      animation: hinaBounce 0.7s ease-in-out infinite;
-    }
-
-    @keyframes hinaFloat {
-      0%, 100% { transform: translateY(0px); }
-      50% { transform: translateY(-5px); }
-    }
-
-    @keyframes hinaBounce {
-      0%, 100% { transform: translateY(0px) rotate(0deg); }
-      50% { transform: translateY(-6px) rotate(-2deg); }
-    }
-
-    @keyframes hinaWobble {
-      0%, 100% { transform: rotate(0deg); }
-      25% { transform: rotate(-10deg) translateX(-4px); }
-      75% { transform: rotate(10deg) translateX(4px); }
-    }
-
-    .hina-eyes.blink { transform: scaleY(0.12); transform-origin: center 54px; }
-    .hina-sweat { opacity: 0; transition: opacity 0.2s; }
-    .hina-avatar.clumsy .hina-sweat,
-    .hina-avatar.thinking .hina-sweat { opacity: 1; }
-    .hina-stars { opacity: 0; transition: opacity 0.2s; }
-    .hina-avatar.happy .hina-stars,
-    .hina-avatar.working .hina-stars { opacity: 1; }
-    .hina-blush { opacity: 0.45; transition: opacity 0.2s; }
-    .hina-avatar.clumsy .hina-blush,
-    .hina-avatar.happy .hina-blush { opacity: 0.9; }
   </style>
 </head>
 <body>
@@ -692,87 +698,18 @@
       <div id="stream" class="stream"></div>
     </main>
 
-    <!-- Interactive Anime Assistant (Hina) -->
-    <div id="hinaDock" class="hina-dock">
-      <div id="hinaBubble" class="hina-bubble">Hi! I'm Hina~ Let's not break any cables today!</div>
-      <svg id="hinaSvg" class="hina-avatar idle" viewBox="0 0 120 130" onclick="pokeHina()" title="Poke Hina!">
-        <defs>
-          <linearGradient id="hairGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#c4b5fd"/>
-            <stop offset="100%" stop-color="#7c3aed"/>
-          </linearGradient>
-          <linearGradient id="eyeGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#f472b6"/>
-            <stop offset="100%" stop-color="#6366f1"/>
-          </linearGradient>
-          <linearGradient id="outfitGrad" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#1e1b4b"/>
-            <stop offset="100%" stop-color="#0f172a"/>
-          </linearGradient>
-        </defs>
-        <!-- Back Hair -->
-        <path d="M24,48 C18,75 20,104 28,116 L92,116 C100,104 102,75 96,48 C90,20 30,20 24,48 Z" fill="url(#hairGrad)"/>
-        <!-- Outfit / Shoulders -->
-        <path d="M32,124 C34,102 44,94 60,94 C76,94 86,102 88,124 Z" fill="url(#outfitGrad)" stroke="#a78bfa" stroke-width="1.5"/>
-        <!-- Cute Ribbon -->
-        <polygon points="60,102 49,96 49,108" fill="#f472b6"/>
-        <polygon points="60,102 71,96 71,108" fill="#f472b6"/>
-        <circle cx="60" cy="102" r="3" fill="#fbcfe8"/>
-        <!-- Neck & Face -->
-        <rect x="54" y="83" width="12" height="14" rx="5" fill="#ffe4d6"/>
-        <ellipse cx="60" cy="58" rx="28" ry="27" fill="#ffe9dc"/>
-        <!-- Headset -->
-        <path d="M28,55 C28,22 92,22 92,55" fill="none" stroke="#38bdf8" stroke-width="3.5" stroke-linecap="round"/>
-        <rect x="23" y="49" width="8" height="16" rx="4" fill="#18181b" stroke="#38bdf8" stroke-width="1.5"/>
-        <rect x="89" y="49" width="8" height="16" rx="4" fill="#18181b" stroke="#38bdf8" stroke-width="1.5"/>
-        <path d="M93,65 Q92,76 74,77" fill="none" stroke="#94a3b8" stroke-width="2" stroke-linecap="round"/>
-        <circle cx="73" cy="77" r="2.2" fill="#38bdf8"/>
-        <!-- Blush -->
-        <g class="hina-blush">
-          <ellipse cx="40" cy="65" rx="6" ry="3" fill="#fb7185"/>
-          <ellipse cx="80" cy="65" rx="6" ry="3" fill="#fb7185"/>
-        </g>
-        <!-- Eyes -->
-        <g id="hinaEyes" class="hina-eyes">
-          <!-- Left Eye -->
-          <ellipse cx="46" cy="57" rx="6.2" ry="7.8" fill="#1e1b4b"/>
-          <ellipse cx="46" cy="58" rx="5" ry="6.2" fill="url(#eyeGrad)"/>
-          <circle cx="44" cy="54.5" r="2.1" fill="#ffffff"/>
-          <circle cx="48.5" cy="60.5" r="1.1" fill="#ffffff"/>
-          <!-- Right Eye -->
-          <ellipse cx="74" cy="57" rx="6.2" ry="7.8" fill="#1e1b4b"/>
-          <ellipse cx="74" cy="58" rx="5" ry="6.2" fill="url(#eyeGrad)"/>
-          <circle cx="72" cy="54.5" r="2.1" fill="#ffffff"/>
-          <circle cx="76.5" cy="60.5" r="1.1" fill="#ffffff"/>
-        </g>
-        <!-- Clumsy X_X eyes overlay -->
-        <g id="hinaClumsyEyes" style="display:none;" stroke="#1e1b4b" stroke-width="2.4" stroke-linecap="round">
-          <path d="M41,53 L50,57 L41,61"/>
-          <path d="M79,53 L70,57 L79,61"/>
-        </g>
-        <!-- Happy ^ ^ eyes overlay -->
-        <g id="hinaHappyEyes" style="display:none;" fill="none" stroke="#1e1b4b" stroke-width="2.4" stroke-linecap="round">
-          <path d="M40,59 Q46,51 52,59"/>
-          <path d="M68,59 Q74,51 80,59"/>
-        </g>
-        <!-- Eyebrows -->
-        <path d="M39,46 Q46,43 52,46" fill="none" stroke="#5b21b6" stroke-width="1.8" stroke-linecap="round"/>
-        <path d="M68,46 Q74,43 81,46" fill="none" stroke="#5b21b6" stroke-width="1.8" stroke-linecap="round"/>
-        <!-- Mouth -->
-        <path id="hinaMouth" d="M55,70 Q60,74 65,70" fill="none" stroke="#be185d" stroke-width="2" stroke-linecap="round"/>
-        <!-- Front Bangs + Ahoge -->
-        <path d="M30,45 C36,24 84,24 90,45 C82,36 74,46 68,36 C62,48 54,36 48,46 C42,36 35,44 30,45 Z" fill="url(#hairGrad)"/>
-        <path d="M60,26 C58,12 68,10 66,22" fill="none" stroke="#c4b5fd" stroke-width="3" stroke-linecap="round"/>
-        <!-- Hairclip -->
-        <rect x="75" y="34" width="11" height="4" rx="2" transform="rotate(20 75 34)" fill="#38bdf8"/>
-        <!-- Sweatdrop -->
-        <path class="hina-sweat" d="M89,37 C93,43 93,48 89,48 C85,48 85,43 89,37 Z" fill="#38bdf8"/>
-        <!-- Sparkles -->
-        <g class="hina-stars" fill="#fde047">
-          <path d="M22,28 L24,22 L26,28 L32,30 L26,32 L24,38 L22,32 L16,30 Z"/>
-          <path d="M98,24 L99.5,20 L101,24 L105,25.5 L101,27 L99.5,31 L98,27 L94,25.5 Z"/>
-        </g>
-      </svg>
+    <!-- Interactive 3D Anime Companion Stage (Hina) -->
+    <div id="hinaStage" class="hina-stage">
+      <canvas id="hina3dCanvas"></canvas>
+      <div id="hinaHitBox" class="hina-hitbox" title="Drag me, click to chat, or hover for actions!">
+        <div id="hinaBubble" class="hina-bubble">Hi! I'm Hina~ Let's work together!</div>
+        <div class="hina-quickbar" onpointerdown="event.stopPropagation()">
+          <button class="hina-qbtn" onclick="hinaDo('walk')">Walk</button>
+          <button class="hina-qbtn" onclick="hinaDo('sit')">Sit</button>
+          <button class="hina-qbtn" onclick="hinaDo('vibe')">Vibe</button>
+          <button class="hina-qbtn hide-desktop" onclick="toggleDesktopPet()">Desktop Pet</button>
+        </div>
+      </div>
     </div>
 
     <div class="composer-wrap">
@@ -893,8 +830,26 @@
           <input id="ttsChk" type="checkbox" checked onchange="pushSettings()" />
         </div>
         <div class="setting-row">
-          <div><strong>Anime Companion (Hina Persona)</strong></div>
+          <div><strong>3D Anime Companion (Hina Persona)</strong></div>
           <input id="animeChk" type="checkbox" checked onchange="pushSettings()" />
+        </div>
+        <div class="setting-row hide-desktop">
+          <div>
+            <strong>Desktop Companion Window</strong>
+            <div style="color:var(--muted);font-size:12px;">Transparent 3D Hina floating on your Windows desktop</div>
+          </div>
+          <input id="desktopPetChk" type="checkbox" onchange="toggleDesktopPet(this.checked)" />
+        </div>
+        <div class="setting-row hide-desktop">
+          <div>
+            <strong>Custom 3D Anime Avatar (.vrm)</strong>
+            <div style="color:var(--muted);font-size:12px;">Load any VRoid / anime `.vrm` model or use built-in Hina</div>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <input id="vrmFileInput" type="file" accept=".vrm" style="display:none;" onchange="uploadVrmAvatar(this.files[0])" />
+            <button class="icon-btn" onclick="document.getElementById('vrmFileInput').click()">Load .VRM</button>
+            <button class="icon-btn" onclick="resetVrmAvatar()">Reset</button>
+          </div>
         </div>
         <div class="setting-row">
           <div><strong>Auto-Popup Window When Task Starts</strong></div>
@@ -1464,38 +1419,66 @@
     ];
     let hinaVisible = true;
     let hinaOverrideUntil = 0;
+    let hina3dReady = null;
 
     function toggleHina() {
       hinaVisible = !hinaVisible;
-      document.getElementById("hinaDock").classList.toggle("hidden", !hinaVisible);
+      document.getElementById("hinaStage").classList.toggle("hidden", !hinaVisible);
       document.getElementById("hinaBtn").classList.toggle("active", hinaVisible);
+      if (window.hina3d) window.hina3d.resize();
     }
 
-    function setHinaVisual(mood, speaking, bubbleText = null) {
-      const svg = document.getElementById("hinaSvg");
-      if (!svg) return;
-      svg.classList.remove("idle", "thinking", "working", "clumsy", "happy");
-      svg.classList.add(mood || "idle");
-
-      const normalEyes = document.getElementById("hinaEyes");
-      const clumsyEyes = document.getElementById("hinaClumsyEyes");
-      const happyEyes = document.getElementById("hinaHappyEyes");
-      normalEyes.style.display = (mood === "clumsy" || mood === "happy") ? "none" : "block";
-      clumsyEyes.style.display = mood === "clumsy" ? "block" : "none";
-      happyEyes.style.display = mood === "happy" ? "block" : "none";
-
-      const mouth = document.getElementById("hinaMouth");
-      if (speaking) {
-        const open = (Date.now() % 320) < 160;
-        mouth.setAttribute("d", open ? "M55,69 Q60,78 65,69 Q60,66 55,69" : "M56,70 Q60,74 64,70");
-      } else if (mood === "clumsy") {
-        mouth.setAttribute("d", "M54,72 Q57,68 60,72 Q63,76 66,72");
-      } else if (mood === "happy") {
-        mouth.setAttribute("d", "M53,68 Q60,77 67,68");
-      } else {
-        mouth.setAttribute("d", "M55,70 Q60,74 65,70");
+    function hinaDo(kind) {
+      if (window.hina3d) window.hina3d.triggerBehavior(kind);
+      const msgs = {
+        walk: "Stretching my legs around here~",
+        sit: "Sitting right on the edge~",
+        vibe: "Listening to beats while we work!"
+      };
+      if (msgs[kind]) {
+        hinaOverrideUntil = Date.now() + 2500;
+        document.getElementById("hinaBubble").textContent = msgs[kind];
       }
+    }
 
+    async function toggleDesktopPet(forceVal = null) {
+      const payload = forceVal === null ? {} : { desktop_pet: Boolean(forceVal) };
+      const res = await api("/ui/pet_window", "POST", payload);
+      if (res && typeof res.desktop_pet === "boolean") {
+        const chk = document.getElementById("desktopPetChk");
+        if (chk) chk.checked = res.desktop_pet;
+      }
+    }
+
+    async function uploadVrmAvatar(file) {
+      if (!file) return;
+      const buf = await file.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      let bin = "";
+      for (let i = 0; i < bytes.length; i += 8192) {
+        bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+      }
+      const b64 = btoa(bin);
+      await api("/ui/avatar", "POST", { b64 });
+      document.getElementById("hinaBubble").textContent = `Loaded custom avatar: ${file.name}!`;
+    }
+
+    async function resetVrmAvatar() {
+      await api("/ui/avatar", "POST", { action: "reset" });
+      document.getElementById("hinaBubble").textContent = "Back to classic 3D Hina!";
+    }
+
+    function setHinaVisual(mood, speaking, bubbleText = null, activity = null, avatarUrl = "", avatarVersion = 0) {
+      if (window.hina3d) {
+        window.hina3d.setState({
+          mood: mood || "idle",
+          activity: activity || mood || "idle",
+          speaking: Boolean(speaking),
+          enabled: hinaVisible,
+          avatarUrl,
+          avatarVersion,
+        });
+      }
       if (bubbleText) {
         document.getElementById("hinaBubble").textContent = bubbleText;
       }
@@ -1529,19 +1512,20 @@
     async function pokeHina() {
       const line = CLUMSY_POKES[Math.floor(Math.random() * CLUMSY_POKES.length)];
       hinaOverrideUntil = Date.now() + 3500;
-      setHinaVisual("clumsy", true, line);
+      setHinaVisual("clumsy", true, line, "clumsy");
       try {
         await api("/ui/poke", "POST", { line, mood: "clumsy" });
       } catch (_e) {}
     }
 
-    // Natural blinking
-    setInterval(() => {
-      const eyes = document.getElementById("hinaEyes");
-      if (!eyes) return;
-      eyes.classList.add("blink");
-      setTimeout(() => eyes.classList.remove("blink"), 140);
-    }, 3800);
+    const ACTIVITY_LABELS = {
+      coding: "Typing away on your PC task~",
+      scanning: "Scanning your screen closely!",
+      mobile: "Checking your Android via ADB~",
+      browser: "Managing browser & apps~",
+      system: "Inspecting system telemetry~",
+      thinking: "Thinking up the next move...",
+    };
 
     setInterval(async () => {
       try {
@@ -1554,6 +1538,8 @@
         if (!document.getElementById("settingsModal").classList.contains("open")) {
           document.getElementById("startupChk").checked = Boolean(res.startup_enabled);
           document.getElementById("animeChk").checked = Boolean(res.anime_companion);
+          const petChk = document.getElementById("desktopPetChk");
+          if (petChk) petChk.checked = Boolean(res.desktop_pet);
         }
         if (!document.getElementById("aiAppModal").classList.contains("open")) {
           document.getElementById("builtinChk").checked = Boolean(res.use_builtin_ai);
@@ -1561,7 +1547,16 @@
           if (res.builtin_b2) document.getElementById("b2ProviderSel").value = res.builtin_b2;
         }
         if (Date.now() > hinaOverrideUntil) {
-          setHinaVisual(res.mascot_mood || "idle", Boolean(res.is_speaking));
+          const act = res.mascot_activity || "idle";
+          const cap = ACTIVITY_LABELS[act] || (act === "idle" ? null : "Working...");
+          setHinaVisual(
+            res.mascot_mood || "idle",
+            Boolean(res.is_speaking),
+            cap,
+            act,
+            res.avatar_url || "",
+            res.avatar_version || 0
+          );
         }
         for (const ev of (res.events || [])) {
           lastEventId = Math.max(lastEventId, ev.id);
@@ -1569,16 +1564,31 @@
           const t = (ev.tag || "").toUpperCase();
           if (t === "DONE") {
             hinaOverrideUntil = Date.now() + 5000;
-            setHinaVisual("happy", Boolean(res.is_speaking), (ev.message || "All done!").slice(0, 95));
+            setHinaVisual("happy", Boolean(res.is_speaking), (ev.message || "All done!").slice(0, 95), "happy");
           } else if (t.includes("ERROR") || t === "BLOCKED" || t === "UNDO") {
             hinaOverrideUntil = Date.now() + 4500;
-            setHinaVisual("clumsy", Boolean(res.is_speaking), "Whoopsie! Let me fix that~");
+            setHinaVisual("clumsy", Boolean(res.is_speaking), "Whoopsie! Let me fix that~", "clumsy");
           } else if (t === "USER" || t === "USER+SCREEN") {
-            setHinaVisual("thinking", false, "Ooh, on it! Sending to your AI Brain~");
+            setHinaVisual("thinking", false, "Ooh, on it! Sending to your AI Brain~", "thinking");
           }
         }
       } catch (_e) {}
     }, 450);
+  </script>
+  <script type="module">
+    import { Hina3DController } from "/hina3d.js";
+    window.hina3d = new Hina3DController({
+      canvas: document.getElementById("hina3dCanvas"),
+      hitBoxEl: document.getElementById("hinaHitBox"),
+      mode: "app",
+      onClick: () => pokeHina(),
+      onDragChange: (dragging) => {
+        if (dragging) {
+          hinaOverrideUntil = Date.now() + 2500;
+          document.getElementById("hinaBubble").textContent = "Whoa!! Hey, put me down gently~!";
+        }
+      }
+    });
   </script>
 </body>
 </html>

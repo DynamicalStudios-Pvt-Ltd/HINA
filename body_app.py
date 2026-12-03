@@ -1,3 +1,4 @@
+import base64
 import ctypes
 import fnmatch
 import hmac
@@ -44,7 +45,54 @@ BASE_DIR = (
 )
 UI_DIR = os.path.join(RESOURCE_DIR, "ui")
 UI_FILE = os.path.join(UI_DIR, "index.html")
+PET_FILE = os.path.join(UI_DIR, "pet.html")
 STORAGE_DIR = os.path.join(BASE_DIR, "data", "webview_profile")
+AVATAR_FILE = os.path.join(BASE_DIR, "data", "custom_avatar.vrm")
+
+ACTIVITY_BY_TOOL = {
+    "run_powershell": "coding",
+    "write_file": "coding",
+    "read_file": "coding",
+    "list_dir": "coding",
+    "search_files": "coding",
+    "search_in_files": "coding",
+    "git_tool": "coding",
+    "organize_folder": "coding",
+    "download_file": "coding",
+    "recycle_path": "coding",
+    "undo_last_edit": "coding",
+    "screenshot": "scanning",
+    "ocr_screen": "scanning",
+    "click_element": "scanning",
+    "bg_click_element": "scanning",
+    "bg_type_element": "scanning",
+    "mouse_click": "scanning",
+    "type_text": "scanning",
+    "hotkey": "scanning",
+    "scroll": "scanning",
+    "browser_tab": "browser",
+    "open_url": "browser",
+    "quick_app": "browser",
+    "open_app": "browser",
+    "manage_window": "browser",
+    "android_adb": "mobile",
+    "system_stats": "system",
+    "list_processes": "system",
+    "kill_process": "system",
+    "pc_power": "system",
+    "set_brightness": "system",
+    "media_control": "system",
+    "windows_notify": "system",
+    "clipboard_get": "system",
+    "clipboard_set": "system",
+    "clipboard_history": "system",
+    "save_memory": "thinking",
+    "save_routine": "thinking",
+    "save_skill": "thinking",
+    "search_memory": "thinking",
+    "schedule_task": "thinking",
+    "watch_folder": "thinking",
+}
 CHROME_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -261,9 +309,15 @@ class BodyController:
         self.mode_profile: str = "pilot"
         self.anime_companion: bool = True
         self.mascot_mood: str = "idle"
+        self.mascot_activity: str = "idle"
+        self.mascot_tool: str = ""
         self.use_builtin_ai: bool = True
         self.clipboard_history: list[str] = []
         self.tray_icon = None
+        self.pet_window = None
+        self.pet_visible: bool = False
+        self.avatar_version: int = int(os.path.getmtime(AVATAR_FILE)) if os.path.isfile(AVATAR_FILE) else 0
+        self._idle_seq: int = 0
         self.builtin_brains = brain_webview.BuiltInBrainManager(self, extract_action_json)
 
         # Event stream for WebView & Phone UI
@@ -495,6 +549,24 @@ class BodyController:
             self.browser_result_data = data
         self.browser_result_event.set()
 
+    def set_mascot_state(self, mood: str, activity: str | None = None, tool: str = "", reset_after: float = 0.0):
+        with self.lock:
+            self._idle_seq += 1
+            seq = self._idle_seq
+            self.mascot_mood = mood
+            self.mascot_activity = activity or mood
+            self.mascot_tool = tool
+        if reset_after > 0:
+            def reset_fn():
+                time.sleep(reset_after)
+                with self.lock:
+                    if self._idle_seq == seq:
+                        self.mascot_mood = "idle"
+                        self.mascot_activity = "idle"
+                        self.mascot_tool = ""
+
+            threading.Thread(target=reset_fn, daemon=True).start()
+
     def cancel(self):
         with self.lock:
             self.cancelled = True
@@ -502,6 +574,10 @@ class BodyController:
             self.pending_browser_task = None
             self.steer_notes.clear()
             self.current_status = "Stopped by user"
+            self._idle_seq += 1
+            self.mascot_mood = "idle"
+            self.mascot_activity = "idle"
+            self.mascot_tool = ""
         self.builtin_brains.clear_waiting()
         self.add_event("STOP", "Stopped all active Brains.")
 
@@ -545,6 +621,7 @@ class BodyController:
             profile = self.mode_profile
             anime = self.anime_companion
 
+        self.set_mascot_state("thinking", "thinking")
         prompt = build_brain_prompt(user_cmd, role=role, mode_profile=profile, anime_companion=anime)
         pyperclip.copy(prompt)
         self.set_prompt(prompt, "Queued for Brain 1...", brain_id="brain-1")
@@ -566,7 +643,7 @@ class BodyController:
             return
         extra = f"\n\nDetected UI Elements:\n{legend}" if legend else ""
         role = "builder" if self.dual_brain else "single"
-        self.mascot_mood = "thinking"
+        self.set_mascot_state("thinking", "scanning", "screenshot")
         prompt = build_brain_prompt(
             user_cmd + extra, role=role, mode_profile=self.mode_profile, anime_companion=self.anime_companion
         )
@@ -655,7 +732,7 @@ class BodyController:
                 return
             with self.lock:
                 self.current_status = "Done"
-                self.mascot_mood = "happy"
+            self.set_mascot_state("happy", "happy", "done", reset_after=6.0)
             final_msg = say or "Task completed."
             self.add_event("DONE", final_msg)
             if self.reply_to_telegram:
@@ -677,7 +754,7 @@ class BodyController:
 
         with self.lock:
             self.current_status = f"[{brain_id}] Executing {tool}..."
-            self.mascot_mood = "working"
+        self.set_mascot_state("working", ACTIVITY_BY_TOOL.get(tool, "coding"), tool)
 
         threading.Thread(
             target=self._execute_tool_thread, args=(brain_id, tool, args), daemon=True
@@ -737,7 +814,9 @@ class BodyController:
     def _execute_tool_thread(self, brain_id: str, tool: str, args: dict):
         result_text, image_b64, image_url = self._execute_tool(tool, args)
         if result_text.startswith("Error"):
-            self.mascot_mood = "clumsy"
+            self.set_mascot_state("clumsy", "clumsy", tool, reset_after=4.5)
+        else:
+            self.set_mascot_state("thinking", "thinking", tool)
         self.add_event("RESULT", result_text, image_url=image_url)
 
         with self.lock:
@@ -1098,6 +1177,17 @@ class BodyController:
             self.window.resize(w, h)
             self.window.move(max(0, (sw - w) // 2), max(0, (sh - h) // 2))
 
+    def set_desktop_pet(self, visible: bool | None = None):
+        if visible is None:
+            visible = not self.pet_visible
+        self.pet_visible = bool(visible)
+        if not self.pet_window:
+            return
+        if self.pet_visible:
+            self.pet_window.show()
+        else:
+            self.pet_window.hide()
+
 
 def make_handler(ctrl: BodyController):
     class BodyRequestHandler(BaseHTTPRequestHandler):
@@ -1156,6 +1246,32 @@ def make_handler(ctrl: BodyController):
                 with open(os.path.join(UI_DIR, "icon.svg"), "rb") as f:
                     self._send_bytes("image/svg+xml", f.read())
                 return
+            if path == "/pet":
+                with open(PET_FILE, "rb") as f:
+                    self._send_bytes("text/html; charset=utf-8", f.read())
+                return
+            if path == "/hina3d.js":
+                with open(os.path.join(UI_DIR, "hina3d.js"), "rb") as f:
+                    self._send_bytes("application/javascript; charset=utf-8", f.read())
+                return
+            if path.startswith("/vendor/"):
+                fname = os.path.basename(path[len("/vendor/"):])
+                vendor_dir = os.path.abspath(os.path.join(UI_DIR, "vendor"))
+                fpath = os.path.abspath(os.path.join(vendor_dir, fname))
+                if fname and fpath.startswith(vendor_dir + os.sep) and os.path.isfile(fpath):
+                    ctype = "application/javascript; charset=utf-8" if fname.endswith((".js", ".mjs")) else "application/octet-stream"
+                    with open(fpath, "rb") as f:
+                        self._send_bytes(ctype, f.read())
+                else:
+                    self._send_json(404, {"ok": False, "error": "Vendor asset not found"})
+                return
+            if path == "/avatar/current.vrm":
+                if os.path.isfile(AVATAR_FILE):
+                    with open(AVATAR_FILE, "rb") as f:
+                        self._send_bytes("model/gltf-binary", f.read())
+                else:
+                    self._send_json(404, {"ok": False, "error": "No custom avatar"})
+                return
 
             if not self._is_authorized(qs):
                 self._send_json(401, {"ok": False, "error": "Unauthorized: PIN required"})
@@ -1187,6 +1303,11 @@ def make_handler(ctrl: BodyController):
                     "auto_popup": ctrl.auto_popup,
                     "startup_enabled": pc_tools.is_startup_enabled(),
                     "mascot_mood": ctrl.mascot_mood,
+                    "mascot_activity": ctrl.mascot_activity,
+                    "mascot_tool": ctrl.mascot_tool,
+                    "desktop_pet": ctrl.pet_visible,
+                    "avatar_url": "/avatar/current.vrm" if os.path.isfile(AVATAR_FILE) else "",
+                    "avatar_version": ctrl.avatar_version,
                     "is_speaking": ctrl.is_speaking,
                     "anime_companion": ctrl.anime_companion,
                     "use_builtin_ai": ctrl.use_builtin_ai,
@@ -1446,10 +1567,47 @@ def make_handler(ctrl: BodyController):
 
             if path == "/ui/poke":
                 line = (data.get("line") or "").strip()
-                ctrl.mascot_mood = data.get("mood") or "clumsy"
+                mood = data.get("mood") or "clumsy"
+                ctrl.set_mascot_state(mood, mood, "poke", reset_after=4.0)
                 if line:
                     ctrl.speak(line)
                 self._send_json(200, {"ok": True})
+                return
+
+            if path == "/ui/pet_window":
+                if not self._is_local():
+                    self._send_json(403, {"ok": False, "error": "Localhost only"})
+                    return
+                if "desktop_pet" in data:
+                    ctrl.set_desktop_pet(bool(data["desktop_pet"]))
+                else:
+                    ctrl.set_desktop_pet(None)
+                self._send_json(200, {"ok": True, "desktop_pet": ctrl.pet_visible})
+                return
+
+            if path == "/ui/avatar":
+                if not self._is_local():
+                    self._send_json(403, {"ok": False, "error": "Localhost only"})
+                    return
+                if data.get("action") == "reset":
+                    if os.path.isfile(AVATAR_FILE):
+                        os.remove(AVATAR_FILE)
+                    ctrl.avatar_version += 1
+                    self._send_json(200, {"ok": True, "avatar_url": "", "avatar_version": ctrl.avatar_version})
+                    return
+                b64 = (data.get("b64") or "").strip()
+                if not b64:
+                    self._send_json(400, {"ok": False, "error": "Missing VRM base64 data"})
+                    return
+                raw_vrm = base64.b64decode(b64)
+                if len(raw_vrm) > 65 * 1024 * 1024:
+                    self._send_json(413, {"ok": False, "error": "VRM file exceeds 65MB"})
+                    return
+                os.makedirs(os.path.dirname(AVATAR_FILE), exist_ok=True)
+                with open(AVATAR_FILE, "wb") as f:
+                    f.write(raw_vrm)
+                ctrl.avatar_version += 1
+                self._send_json(200, {"ok": True, "avatar_url": "/avatar/current.vrm", "avatar_version": ctrl.avatar_version})
                 return
 
             if path == "/ui/settings":
@@ -1540,6 +1698,9 @@ def start_tray_icon(ctrl: BodyController):
         ctrl.show_window()
         ctrl.apply_window_mode(mini_hud=not ctrl.mini_hud)
 
+    def on_pet(_icon, _item):
+        ctrl.set_desktop_pet(not ctrl.pet_visible)
+
     def on_stop(_icon, _item):
         ctrl.cancel()
 
@@ -1551,11 +1712,17 @@ def start_tray_icon(ctrl: BodyController):
                 w.destroy()
             except Exception:
                 pass
+        if ctrl.pet_window:
+            try:
+                ctrl.pet_window.destroy()
+            except Exception:
+                pass
         if ctrl.window:
             ctrl.window.destroy()
 
     menu = pystray.Menu(
         pystray.MenuItem("Open HINA", on_show, default=True),
+        pystray.MenuItem("Toggle Desktop Companion", on_pet),
         pystray.MenuItem("Toggle Mini HUD", on_mini),
         pystray.MenuItem("Stop Active Tasks", on_stop),
         pystray.MenuItem("Quit", on_quit),
@@ -1581,6 +1748,31 @@ def main():
         background_color="#000000",
     )
     ctrl.window = window
+    user32 = ctypes.windll.user32
+    pet_w, pet_h = 340, 340
+    pet_x = max(0, user32.GetSystemMetrics(0) - pet_w - 28)
+    pet_y = max(0, user32.GetSystemMetrics(1) - pet_h - 68)
+    pet_win = webview.create_window(
+        "HINA Desktop Companion",
+        f"http://{LOCAL_HOST}:{PORT}/pet",
+        width=pet_w,
+        height=pet_h,
+        x=pet_x,
+        y=pet_y,
+        transparent=True,
+        frameless=True,
+        on_top=True,
+        hidden=True,
+    )
+
+    def on_pet_closing():
+        if ctrl.builtin_brains.quitting:
+            return True
+        ctrl.set_desktop_pet(False)
+        return False
+
+    pet_win.events.closing += on_pet_closing
+    ctrl.pet_window = pet_win
     ctrl.builtin_brains.create_initial_windows()
 
     def on_closed():
@@ -1593,6 +1785,11 @@ def main():
         for w in list(ctrl.builtin_brains.windows.values()):
             try:
                 w.destroy()
+            except Exception:
+                pass
+        if ctrl.pet_window:
+            try:
+                ctrl.pet_window.destroy()
             except Exception:
                 pass
 
