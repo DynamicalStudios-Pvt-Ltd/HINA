@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    body {
+      width: 280px;
+      margin: 0;
+      padding: 14px;
+      font-family: "Segoe UI", sans-serif;
+      background: #12141a;
+      color: #e6eaf2;
+    }
+    h3 { margin: 0 0 8px 0; font-size: 15px; }
+    .badge {
+      display: inline-block;
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 10px;
+      background: #2b2f3c;
+      color: #f0b429;
+    }
+    .badge.ok { background: #173324; color: #4ade80; }
+    label { display: block; font-size: 12px; color: #9aa4b2; margin-bottom: 4px; }
+    select {
+      width: 100%;
+      padding: 6px;
+      margin-bottom: 10px;
+      border-radius: 6px;
+      background: #1b1f2a;
+      color: #e6eaf2;
+      border: 1px solid #2e3444;
+    }
+    button {
+      width: 100%;
+      padding: 8px 10px;
+      border: none;
+      border-radius: 6px;
+      background: #4f8cff;
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: #3b78eb; }
+    #msg { margin-top: 8px; font-size: 12px; color: #9aa4b2; }
+  </style>
+</head>
+<body>
+  <h3>Web-AI Body Bridge</h3>
+  <div id="status" class="badge">Checking Body app...</div>
+  <label for="brainSelect">This Chrome Profile Role:</label>
+  <select id="brainSelect">
+    <option value="brain-1">Brain 1 (Builder / Primary)</option>
+    <option value="brain-2">Brain 2 (Reviewer / Collaborator)</option>
+  </select>
+  <button id="sendLatest">Send Latest Gemini Reply to Body</button>
+  <div id="msg"></div>
+  <script src="popup.js"></script>
+</body>
+</html>

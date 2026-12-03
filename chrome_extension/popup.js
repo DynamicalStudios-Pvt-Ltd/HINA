@@ -1,0 +1,56 @@
+const statusEl = document.getElementById("status");
+const msgEl = document.getElementById("msg");
+const brainSelect = document.getElementById("brainSelect");
+
+const AI_HOSTS = [
+  "gemini.google.com",
+  "chatgpt.com",
+  "chat.openai.com",
+  "claude.ai",
+  "grok.com",
+  "x.com",
+  "deepseek.com",
+  "perplexity.ai"
+];
+
+chrome.storage.local.get(["brain_id"], (res) => {
+  brainSelect.value = res.brain_id || "brain-1";
+});
+
+brainSelect.addEventListener("change", () => {
+  chrome.storage.local.set({ brain_id: brainSelect.value }, () => {
+    msgEl.textContent = `Set role to ${brainSelect.value}.`;
+  });
+});
+
+chrome.runtime.sendMessage({ type: "GET_STATUS" }, (resp) => {
+  if (resp && resp.ok) {
+    statusEl.textContent = `Body App: Connected (${resp.brainId})`;
+    statusEl.classList.add("ok");
+  } else {
+    statusEl.textContent = "Body App: Offline (run Launch_Body.vbs)";
+  }
+});
+
+document.getElementById("sendLatest").addEventListener("click", () => {
+  msgEl.textContent = "Sending...";
+  chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+    const tab = tabs[0];
+    const url = (tab && tab.url) || "";
+    if (!AI_HOSTS.some((h) => url.includes(h))) {
+      msgEl.textContent = "Open Gemini, ChatGPT, Claude, Grok, DeepSeek, or Perplexity first.";
+      return;
+    }
+    chrome.tabs.sendMessage(tab.id, { type: "MANUAL_SEND_LATEST" }, (resp) => {
+      if (chrome.runtime.lastError) {
+        msgEl.textContent = "Refresh the AI tab and try again.";
+        return;
+      }
+      if (resp && resp.ok) {
+        msgEl.textContent = `Sent tool: ${resp.data.received_tool}`;
+      } else {
+        msgEl.textContent = (resp && resp.error) || "No valid JSON found.";
+      }
+    });
+  });
+});

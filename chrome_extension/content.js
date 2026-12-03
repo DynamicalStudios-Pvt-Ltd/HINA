@@ -1,0 +1,239 @@
+(() => {
+  const POLL_MS = 1200;
+  let waitingForResponse = false;
+  let baselineCount = 0;
+  let lastSentText = "";
+
+  const PROVIDERS = {
+    gemini: {
+      name: "Gemini",
+      match: (h) => h.includes("gemini.google.com"),
+      inputs: ['rich-textarea div[contenteditable="true"]', 'div[contenteditable="true"][role="textbox"]'],
+      sends: ['button[aria-label*="Send"]', 'button.send-button'],
+      stops: ['button[aria-label*="Stop"]'],
+      responses: ["model-response message-content", "model-response .markdown", "message-content"]
+    },
+    chatgpt: {
+      name: "ChatGPT",
+      match: (h) => h.includes("chatgpt.com") || h.includes("chat.openai.com"),
+      inputs: ["#prompt-textarea", 'div[contenteditable="true"][id="prompt-textarea"]', "textarea"],
+      sends: ['button[data-testid="send-button"]', 'button[aria-label*="Send"]'],
+      stops: ['button[data-testid="stop-button"]', 'button[aria-label*="Stop"]'],
+      responses: ['[data-message-author-role="assistant"] .markdown', '[data-message-author-role="assistant"]']
+    },
+    claude: {
+      name: "Claude",
+      match: (h) => h.includes("claude.ai"),
+      inputs: ['div.ProseMirror[contenteditable="true"]', 'div[contenteditable="true"]'],
+      sends: ['button[aria-label*="Send"]', 'button[type="submit"]'],
+      stops: ['button[aria-label*="Stop"]', 'button[aria-label*="stop"]'],
+      responses: [".font-claude-response", ".font-claude-message", '[data-testid="assistant-message"]', ".prose"]
+    },
+    grok: {
+      name: "Grok",
+      match: (h) => h.includes("grok.com") || h.includes("x.com"),
+      inputs: ["textarea", 'div[contenteditable="true"]'],
+      sends: ['button[aria-label*="Send"]', 'button[aria-label*="Submit"]', 'button[type="submit"]'],
+      stops: ['button[aria-label*="Stop"]'],
+      responses: [".message-bubble .prose", ".markdown", '[data-testid="message-content"]']
+    },
+    deepseek: {
+      name: "DeepSeek",
+      match: (h) => h.includes("deepseek.com"),
+      inputs: ["textarea#chat-input", "textarea", 'div[contenteditable="true"]'],
+      sends: ['div[role="button"][aria-disabled="false"]', 'button[type="submit"]'],
+      stops: ['button[aria-label*="Stop"]'],
+      responses: [".ds-markdown", ".markdown-body"]
+    },
+    perplexity: {
+      name: "Perplexity",
+      match: (h) => h.includes("perplexity.ai"),
+      inputs: ["textarea", 'div[contenteditable="true"]'],
+      sends: ['button[aria-label*="Submit"]', 'button[type="submit"]'],
+      stops: ['button[aria-label*="Stop"]'],
+      responses: [".prose", ".markdown"]
+    }
+  };
+
+  function getProvider() {
+    const h = location.hostname.toLowerCase();
+    for (const cfg of Object.values(PROVIDERS)) {
+      if (cfg.match(h)) return cfg;
+    }
+    return {
+      name: h,
+      inputs: ['div[contenteditable="true"]', "textarea"],
+      sends: ['button[aria-label*="Send"]', 'button[type="submit"]'],
+      stops: ['button[aria-label*="Stop"]'],
+      responses: [".markdown", ".prose", "article"]
+    };
+  }
+
+  function queryFirst(selectors) {
+    for (const sel of selectors) {
+      const el = document.querySelector(sel);
+      if (el) return el;
+    }
+    return null;
+  }
+
+  function findSendButton(provider) {
+    for (const sel of provider.sends) {
+      const btn = document.querySelector(sel);
+      if (btn && !btn.disabled && btn.getAttribute("aria-disabled") !== "true") return btn;
+    }
+    return null;
+  }
+
+  function isGenerating(provider) {
+    for (const sel of provider.stops) {
+      if (document.querySelector(sel)) return true;
+    }
+    return Boolean(document.querySelector('[data-is-streaming="true"]'));
+  }
+
+  function getResponseElements(provider) {
+    for (const sel of provider.responses) {
+      const els = document.querySelectorAll(sel);
+      if (els.length > 0) return Array.from(els);
+    }
+    return [];
+  }
+
+  function getLatestResponseText(provider) {
+    const els = getResponseElements(provider);
+    if (els.length === 0) return "";
+    return (els[els.length - 1].innerText || "").trim();
+  }
+
+  function setNativeInputValue(el, text) {
+    if (el.tagName === "TEXTAREA" || el.tagName === "INPUT") {
+      const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto, "value").set;
+      setter.call(el, text);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    } else {
+      el.focus();
+      // Replace content cleanly for ProseMirror / React contenteditable editors
+      document.execCommand("selectAll", false, null);
+      if (!document.execCommand("insertText", false, text)) {
+        el.textContent = text;
+        el.dispatchEvent(new InputEvent("input", { bubbles: true, data: text }));
+      }
+    }
+  }
+
+  function attachBase64Png(box, imageB64) {
+    try {
+      const bin = atob(imageB64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const file = new File([bytes], "screen.png", { type: "image/png" });
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      box.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+      return true;
+    } catch (err) {
+      console.warn("[Web-AI Body] Failed to attach screenshot:", err);
+      return false;
+    }
+  }
+
+  function insertPromptAndSend(promptText, imageB64 = null) {
+    const provider = getProvider();
+    const box = queryFirst(provider.inputs);
+    if (!box) {
+      console.warn(`[Web-AI Body] Input box not found on ${provider.name}.`);
+      return false;
+    }
+
+    baselineCount = getResponseElements(provider).length;
+    box.focus();
+    setNativeInputValue(box, promptText);
+
+    const hadImage = imageB64 ? attachBase64Png(box, imageB64) : false;
+    const delayMs = hadImage ? 1000 : 300;
+
+    setTimeout(() => {
+      const sendBtn = findSendButton(provider);
+      if (sendBtn) {
+        sendBtn.click();
+      } else {
+        box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true }));
+      }
+      waitingForResponse = true;
+      watchForCompletion(provider);
+    }, delayMs);
+
+    return true;
+  }
+
+  function watchForCompletion(provider) {
+    let lastText = "";
+    let stableTicks = 0;
+
+    const timer = setInterval(() => {
+      if (!waitingForResponse) {
+        clearInterval(timer);
+        return;
+      }
+
+      const els = getResponseElements(provider);
+      const currentText = getLatestResponseText(provider);
+      const hasNew = els.length > baselineCount || (currentText && currentText !== lastSentText);
+      if (!hasNew) return;
+
+      const stillGenerating = isGenerating(provider);
+      if (!stillGenerating && currentText && currentText === lastText) {
+        stableTicks += 1;
+      } else {
+        stableTicks = 0;
+        lastText = currentText;
+      }
+
+      if (stableTicks >= 3) {
+        clearInterval(timer);
+        waitingForResponse = false;
+        if (currentText && currentText !== lastSentText) {
+          lastSentText = currentText;
+          chrome.runtime.sendMessage(
+            { type: "SEND_ACTION", text: currentText, provider: provider.name },
+            (resp) => {
+              if (!resp || !resp.ok) {
+                console.warn(`[Web-AI Body] Action parse/send skipped on ${provider.name}:`, resp);
+              }
+            }
+          );
+        }
+      }
+    }, 500);
+  }
+
+  setInterval(() => {
+    if (waitingForResponse) return;
+    const provider = getProvider();
+    chrome.runtime.sendMessage({ type: "NEXT_PROMPT", provider: provider.name }, (resp) => {
+      if (chrome.runtime.lastError || !resp || !resp.ok) return;
+      const prompt = resp.data && resp.data.prompt;
+      const imageB64 = resp.data && resp.data.image_b64;
+      if (prompt) {
+        insertPromptAndSend(prompt, imageB64 || null);
+      }
+    });
+  }, POLL_MS);
+
+  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (msg.type === "MANUAL_SEND_LATEST") {
+      const provider = getProvider();
+      const text = getLatestResponseText(provider);
+      if (!text) {
+        sendResponse({ ok: false, error: `No ${provider.name} response found on page.` });
+        return;
+      }
+      chrome.runtime.sendMessage({ type: "SEND_ACTION", text, provider: provider.name }, (resp) => {
+        sendResponse(resp || { ok: false, error: "No response from background." });
+      });
+      return true;
+    }
+  });
+})();
