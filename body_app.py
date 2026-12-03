@@ -6,6 +6,7 @@ import os
 import queue
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import threading
@@ -44,6 +45,43 @@ BASE_DIR = (
 UI_DIR = os.path.join(RESOURCE_DIR, "ui")
 UI_FILE = os.path.join(UI_DIR, "index.html")
 STORAGE_DIR = os.path.join(BASE_DIR, "data", "webview_profile")
+CHROME_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+
+
+def resolve_chrome_extension_dir() -> str:
+    """Return path to the unpacked HINA Bridge extension folder, extracting if bundled."""
+    local_dir = os.path.join(BASE_DIR, "chrome_extension")
+    if os.path.isdir(local_dir):
+        return local_dir
+    bundled_dir = os.path.join(RESOURCE_DIR, "chrome_extension")
+    if os.path.isdir(bundled_dir):
+        shutil.copytree(bundled_dir, local_dir, dirs_exist_ok=True)
+        return local_dir
+    parent_dir = os.path.abspath(os.path.join(BASE_DIR, "..", "chrome_extension"))
+    if os.path.isdir(parent_dir):
+        return parent_dir
+    return local_dir
+
+
+def open_url_in_chrome(url: str):
+    """Open URL in Google Chrome when installed, falling back to default browser."""
+    candidates = [
+        os.path.expandvars(r"%ProgramFiles%\Google\Chrome\Application\chrome.exe"),
+        os.path.expandvars(r"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"),
+        os.path.expandvars(r"%LocalAppData%\Google\Chrome\Application\chrome.exe"),
+        shutil.which("chrome") or "",
+    ]
+    for exe in candidates:
+        if exe and os.path.isfile(exe):
+            try:
+                subprocess.Popen([exe, url])
+                return
+            except Exception:
+                pass
+    webbrowser.open(url)
 
 
 def apply_pure_black_titlebar(title: str = "HINA"):
@@ -198,6 +236,7 @@ class BodyController:
         self.browser_result_event = threading.Event()
         self.browser_result_data: dict | None = None
         self.last_poll_by_brain: dict[str, float] = {}
+        self.last_ext_poll_by_brain: dict[str, tuple[float, bool]] = {}
         self.brain_providers: dict[str, str] = {}
         self.current_status: str = "Idle · Ready"
         self.cancelled: bool = False
@@ -463,6 +502,7 @@ class BodyController:
             self.pending_browser_task = None
             self.steer_notes.clear()
             self.current_status = "Stopped by user"
+        self.builtin_brains.clear_waiting()
         self.add_event("STOP", "Stopped all active Brains.")
 
     def mark_poll(self, brain_id: str, provider: str | None = None):
@@ -470,6 +510,20 @@ class BodyController:
             self.last_poll_by_brain[brain_id] = time.time()
             if provider:
                 self.brain_providers[brain_id] = provider
+
+    def mark_extension_poll(self, brain_id: str, provider: str | None = None, ready: bool = True):
+        with self.lock:
+            self.last_ext_poll_by_brain[brain_id] = (time.time(), bool(ready))
+        if ready:
+            label = provider.strip() if isinstance(provider, str) and provider.strip() else "Chrome"
+            if "(Chrome)" not in label and "(App" not in label:
+                label = f"{label} (Chrome)"
+            self.mark_poll(brain_id, label)
+
+    def is_extension_ready(self, brain_id: str) -> bool:
+        with self.lock:
+            ts, ready = self.last_ext_poll_by_brain.get(brain_id, (0.0, False))
+        return bool(ready and (time.time() - ts) < 5.0)
 
     def get_provider(self, brain_id: str) -> str:
         with self.lock:
@@ -480,6 +534,7 @@ class BodyController:
             return (time.time() - self.last_poll_by_brain.get(brain_id, 0.0)) < 5.0
 
     def dispatch_user_command(self, user_cmd: str, from_telegram: bool = False):
+        self.builtin_brains.clear_waiting("brain-1")
         with self.lock:
             self.dual_round = 1
             self.original_task = user_cmd
@@ -500,6 +555,7 @@ class BodyController:
             self.add_event("CLIPBOARD", "Brain 1 offline — prompt copied to clipboard.")
 
     def capture_and_send_screen(self, user_cmd: str):
+        self.builtin_brains.clear_waiting("brain-1")
         active_only = self.active_window_only
         self.add_event("SCREEN", "Capturing UI-tagged screen for Brain 1...")
         path, b64, legend = pc_tools.capture_screenshot(
@@ -519,6 +575,8 @@ class BodyController:
         self.add_event("USER+SCREEN", user_cmd, image_url=img_url)
         if self.auto_popup:
             self.show_window()
+        if not self.is_brain_connected("brain-1"):
+            self.add_event("CLIPBOARD", "Brain 1 offline — open AI App -> Open / Sign In or use Chrome Bridge.")
 
     def _listen_once(self) -> str:
         ps = (
@@ -1184,18 +1242,18 @@ def make_handler(ctrl: BodyController):
                 return
 
             if path == "/status":
-                ctrl.mark_poll(brain_id)
                 with ctrl.lock:
                     has_prompt = brain_id in ctrl.pending_prompts
                     status = ctrl.current_status
                 self._send_json(200, {"ok": True, "has_pending_prompt": has_prompt, "status": status})
             elif path == "/extension/next_prompt":
                 prov = qs.get("provider", [None])[0]
-                ctrl.mark_poll(brain_id, prov)
-                prompt, image_b64 = ctrl.pop_prompt(brain_id)
+                ready_flag = qs.get("ready", ["1"])[0] != "0"
+                ctrl.mark_extension_poll(brain_id, prov, ready_flag)
+                can_pop = ready_flag and ((not ctrl.use_builtin_ai) or (not ctrl.builtin_brains.is_ready(brain_id)))
+                prompt, image_b64 = ctrl.pop_prompt(brain_id) if can_pop else (None, None)
                 self._send_json(200, {"ok": True, "prompt": prompt, "image_b64": image_b64})
             elif path == "/extension/browser_task":
-                ctrl.mark_poll(brain_id)
                 task = ctrl.pop_browser_task()
                 self._send_json(200, {"ok": True, "task": task})
             else:
@@ -1365,6 +1423,22 @@ def make_handler(ctrl: BodyController):
                 if act == "open":
                     ctrl.use_builtin_ai = True
                     ctrl.builtin_brains.open_brain(bid, prov)
+                elif act == "open_chrome":
+                    ctrl.use_builtin_ai = False
+                    pkey = prov or ctrl.builtin_brains.providers.get(bid, "gemini")
+                    label, url = brain_webview.AI_URLS.get(pkey, ("Gemini", "https://gemini.google.com/app"))
+                    ext_dir = resolve_chrome_extension_dir()
+                    try:
+                        pyperclip.copy(ext_dir)
+                    except Exception:
+                        pass
+                    open_url_in_chrome(url)
+                    ctrl.add_event(
+                        "AI_WINDOW",
+                        f"Opened {label} in Chrome. Ensure HINA Bridge is loaded in chrome://extensions ({ext_dir}) and refresh that AI tab.",
+                    )
+                    self._send_json(200, {"ok": True, "use_builtin_ai": False, "extension_path": ext_dir, "url": url})
+                    return
                 elif act == "hide":
                     ctrl.builtin_brains.hide_brain(bid)
                 self._send_json(200, {"ok": True, "use_builtin_ai": ctrl.use_builtin_ai})
@@ -1410,7 +1484,7 @@ def make_handler(ctrl: BodyController):
 
             brain_id = data.get("brain_id") or qs_brain or "brain-1"
             if path == "/extension/action":
-                ctrl.mark_poll(brain_id, data.get("provider"))
+                ctrl.mark_extension_poll(brain_id, data.get("provider"), True)
                 with ctrl.lock:
                     if ctrl.cancelled:
                         self._send_json(200, {"ok": True, "ignored": "cancelled"})
@@ -1533,7 +1607,15 @@ def main():
             time.sleep(0.15)
 
     os.makedirs(STORAGE_DIR, exist_ok=True)
-    webview.start(on_shown, private_mode=False, storage_path=STORAGE_DIR, debug=False)
+    os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--disable-blink-features=AutomationControlled")
+    webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = False
+    webview.start(
+        on_shown,
+        user_agent=CHROME_USER_AGENT,
+        private_mode=False,
+        storage_path=STORAGE_DIR,
+        debug=False,
+    )
 
 
 if __name__ == "__main__":

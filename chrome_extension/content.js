@@ -1,8 +1,14 @@
 (() => {
   const POLL_MS = 1200;
   let waitingForResponse = false;
+  let waitStartedAt = 0;
   let baselineCount = 0;
   let lastSentText = "";
+
+  function isAuthUrl() {
+    const u = (location.hostname + location.pathname).toLowerCase();
+    return /accounts\.google\.|auth\.openai\.|login\.microsoftonline\.|appleid\.apple\.|\/auth\/|\/login|\/signin|oauth/.test(u);
+  }
 
   const PROVIDERS = {
     gemini: {
@@ -162,6 +168,7 @@
         box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true }));
       }
       waitingForResponse = true;
+      waitStartedAt = Date.now();
       watchForCompletion(provider);
     }, delayMs);
 
@@ -178,6 +185,11 @@
         return;
       }
 
+      if (waitingForResponse && Date.now() - waitStartedAt > 120000) {
+        clearInterval(timer);
+        waitingForResponse = false;
+        return;
+      }
       const els = getResponseElements(provider);
       const currentText = getLatestResponseText(provider);
       const hasNew = els.length > baselineCount || (currentText && currentText !== lastSentText);
@@ -210,13 +222,17 @@
   }
 
   setInterval(() => {
-    if (waitingForResponse) return;
+    if (waitingForResponse) {
+      if (Date.now() - waitStartedAt > 120000) waitingForResponse = false;
+      else return;
+    }
     const provider = getProvider();
-    chrome.runtime.sendMessage({ type: "NEXT_PROMPT", provider: provider.name }, (resp) => {
+    const ready = !isAuthUrl() && Boolean(queryFirst(provider.inputs));
+    chrome.runtime.sendMessage({ type: "NEXT_PROMPT", provider: provider.name, ready }, (resp) => {
       if (chrome.runtime.lastError || !resp || !resp.ok) return;
       const prompt = resp.data && resp.data.prompt;
       const imageB64 = resp.data && resp.data.image_b64;
-      if (prompt) {
+      if (prompt && ready) {
         insertPromptAndSend(prompt, imageB64 || null);
       }
     });

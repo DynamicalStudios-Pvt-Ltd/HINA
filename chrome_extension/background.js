@@ -175,7 +175,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.type === "NEXT_PROMPT") {
     getBrainId().then((brainId) => {
       const prov = encodeURIComponent(msg.provider || "WebAI");
-      fetchJson(`/extension/next_prompt?brain_id=${encodeURIComponent(brainId)}&provider=${prov}`)
+      const ready = msg.ready === false ? 0 : 1;
+      fetchJson(`/extension/next_prompt?brain_id=${encodeURIComponent(brainId)}&provider=${prov}&ready=${ready}`)
         .then((data) => sendResponse({ ok: true, data, brainId }))
         .catch((err) => sendResponse({ ok: false, error: err.message }));
     });

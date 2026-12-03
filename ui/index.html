@@ -1022,8 +1022,18 @@
             <button class="icon-btn" onclick="openBuiltinBrain('brain-2')">Open / Sign In</button>
           </div>
         </div>
+        <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <div>
+              <strong>Use Regular Chrome Instead</strong>
+              <div style="color:var(--muted);font-size:12px;">Best if Google/email login blocks embedded browser</div>
+            </div>
+            <button class="icon-btn" onclick="openInChromeBridge()">Open in Chrome</button>
+          </div>
+          <div id="chromeBridgeInfo" style="display:none;color:var(--muted);font-size:12px;line-height:1.45;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:8px;"></div>
+        </div>
         <p style="color:var(--muted);font-size:12px;line-height:1.45;">
-          Log into each AI once inside its built-in window—your login saves automatically so you never need Chrome!
+          Log into each AI once inside its built-in window—or click <strong>Open in Chrome</strong> to use your already signed-in Chrome browser via HINA Bridge!
         </p>
       </div>
     </div>
@@ -1501,6 +1511,19 @@
     async function toggleBuiltinMode() {
       const use_builtin_ai = document.getElementById("builtinChk").checked;
       await api("/ui/ai_window", "POST", { action: "mode", use_builtin_ai });
+    }
+
+    async function openInChromeBridge() {
+      const provider = document.getElementById("b1ProviderSel").value;
+      const res = await api("/ui/ai_window", "POST", { action: "open_chrome", brain_id: "brain-1", provider });
+      document.getElementById("builtinChk").checked = false;
+      const info = document.getElementById("chromeBridgeInfo");
+      const extPath = (res && res.extension_path) || "chrome_extension";
+      if (navigator.clipboard && res && res.extension_path) {
+        try { await navigator.clipboard.writeText(res.extension_path); } catch (_e) {}
+      }
+      info.style.display = "block";
+      info.innerHTML = `Opened <strong>${escapeHtml(provider)}</strong> in Chrome &amp; copied extension path:<br><code style="color:#fff;user-select:all;">${escapeHtml(extPath)}</code><br>One-time setup: open <code>chrome://extensions</code> → Developer mode → <strong>Load unpacked</strong> → paste that path → refresh your AI tab.`;
     }
 
     async function pokeHina() {

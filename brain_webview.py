@@ -78,17 +78,25 @@ window.__bodyAi = window.__bodyAi || (function() {
     for (const s of p.responses) { const els = document.querySelectorAll(s); if (els.length) return Array.from(els); }
     return [];
   }
+  function isAuthUrl() {
+    const u = (location.hostname + location.pathname).toLowerCase();
+    return /accounts\.google\.|auth\.openai\.|login\.microsoftonline\.|appleid\.apple\.|\/auth\/|\/login|\/signin|oauth/.test(u);
+  }
   return {
     state() {
       const p = getProvider();
       const els = getRespEls(p);
       const latest = els.length ? (els[els.length - 1].innerText || "").trim() : "";
       const busy = p.stops.some(s => Boolean(document.querySelector(s))) || Boolean(document.querySelector('[data-is-streaming="true"]'));
-      const ready = Boolean(qFirst(p.inputs));
-      return { provider: p.name, count: els.length, latest, busy, ready };
+      const isAuth = isAuthUrl();
+      const hasSecureErr = isAuth && /browser or app may not be secure|couldn.t sign you in/i.test((document.body && document.body.innerText) || "");
+      const needsLogin = Boolean(document.querySelector('a[href*="accounts.google.com/ServiceLogin"], a[href*="/auth/login"], button[data-testid="login-button"]'));
+      const ready = !isAuth && Boolean(qFirst(p.inputs));
+      return { provider: p.name, count: els.length, latest, busy, ready, isAuth, needsLogin, hasSecureErr, href: location.href };
     },
     send(promptText, imageB64) {
       const p = getProvider();
+      if (isAuthUrl()) return { ok: false, error: "Complete sign-in in the " + p.name + " window first." };
       const box = qFirst(p.inputs);
       if (!box) return { ok: false, error: "Sign in to " + p.name + " first." };
       const baseCount = getRespEls(p).length;
@@ -139,7 +147,10 @@ class BuiltInBrainManager:
         self.windows: dict[str, object] = {}
         self.providers: dict[str, str] = {"brain-1": "gemini", "brain-2": "claude"}
         self.visible: dict[str, bool] = {"brain-1": False, "brain-2": False}
+        self.ready_flags: dict[str, bool] = {"brain-1": False, "brain-2": False}
         self.waiting: dict[str, dict] = {}
+        self._configured: set[str] = set()
+        self._warned_secure_err: set[str] = set()
         self.quitting = False
         self._started = False
 
@@ -166,10 +177,52 @@ class BuiltInBrainManager:
             return False
         win.events.closing += on_closing
 
+    def _configure_window(self, bid: str, win):
+        if bid in self._configured:
+            return
+        try:
+            native = getattr(win, "native", None)
+            browser = getattr(native, "browser", None)
+            wv = getattr(browser, "webview", None)
+            if not wv:
+                return
+            from System import Action
+
+            def on_ui():
+                cw = getattr(wv, "CoreWebView2", None)
+                if not cw:
+                    return
+                # Allow WebView2 native OAuth popups (keeps window.opener & shared cookies intact)
+                try:
+                    cw.NewWindowRequested -= browser.on_new_window_request
+                except Exception:
+                    pass
+                try:
+                    cw.Settings.IsPasswordAutosaveEnabled = True
+                    cw.Settings.IsGeneralAutofillEnabled = True
+                except Exception:
+                    pass
+                self._configured.add(bid)
+
+            wv.Invoke(Action(on_ui))
+        except Exception:
+            pass
+
+    def clear_waiting(self, brain_id: str | None = None):
+        if brain_id is None:
+            self.waiting.clear()
+        else:
+            self.waiting.pop(brain_id, None)
+
+    def is_ready(self, brain_id: str) -> bool:
+        return bool(self.ready_flags.get(brain_id))
+
     def open_brain(self, brain_id: str = "brain-1", provider_key: str | None = None):
         win = self.windows.get(brain_id)
         if not win:
             return
+        self.clear_waiting(brain_id)
+        self._warned_secure_err.discard(brain_id)
         if provider_key and provider_key in AI_URLS:
             self.providers[brain_id] = provider_key
             label, url = AI_URLS[provider_key]
@@ -193,22 +246,52 @@ class BuiltInBrainManager:
     def _loop(self):
         while not self.quitting:
             time.sleep(0.6)
-            if not self.ctrl.use_builtin_ai:
-                continue
             for bid, win in list(self.windows.items()):
+                if not self.ctrl.use_builtin_ai:
+                    self.ready_flags[bid] = False
+                    continue
                 if bid == "brain-2" and not self.ctrl.dual_brain and not self.visible.get(bid):
                     continue
                 try:
+                    self._configure_window(bid, win)
                     st = win.evaluate_js(JS_HELPER + "\nwindow.__bodyAi.state();")
                     if not isinstance(st, dict):
+                        self.ready_flags[bid] = False
                         continue
                     prov_name = st.get("provider") or AI_URLS.get(self.providers.get(bid, "gemini"), ("AI",))[0]
-                    if st.get("ready"):
-                        self.ctrl.mark_poll(bid, f"{prov_name} (App)")
+                    is_auth = bool(st.get("isAuth"))
+                    needs_login = bool(st.get("needsLogin"))
+                    has_secure_err = bool(st.get("hasSecureErr"))
+                    ready = bool(st.get("ready"))
+                    self.ready_flags[bid] = ready and not needs_login
+
+                    if has_secure_err and bid not in self._warned_secure_err:
+                        self._warned_secure_err.add(bid)
+                        self.ctrl.add_event(
+                            "AUTH",
+                            "Google blocked sign-in inside the embedded browser window. Click 'AI App -> Open in Chrome + Copy Extension' to connect using your signed-in Chrome browser instead!",
+                        )
+                    elif not has_secure_err:
+                        self._warned_secure_err.discard(bid)
+
+                    # Yield cleanly to Chrome Extension if user has Chrome ready and built-in window is not signed in
+                    if self.ctrl.is_extension_ready(bid) and not self.ready_flags[bid]:
+                        continue
+
+                    if ready and not self.ctrl.is_extension_ready(bid):
+                        suffix = " (App · Guest)" if needs_login else " (App)"
+                        self.ctrl.mark_poll(bid, f"{prov_name}{suffix}")
 
                     w = self.waiting.get(bid)
                     if w:
+                        now = time.time()
+                        if is_auth:
+                            self.waiting.pop(bid, None)
+                            self.ctrl.add_event("AI_WINDOW", f"Please complete sign-in in the {prov_name} window, then send your command again.")
+                            continue
                         cur_text = st.get("latest") or ""
+                        if cur_text != w["last_text"] or st.get("busy"):
+                            w["last_progress"] = now
                         has_new = (st.get("count", 0) > w["base_count"]) or (
                             cur_text and cur_text != w["last_sent"]
                         )
@@ -229,6 +312,10 @@ class BuiltInBrainManager:
                                         bid.upper(),
                                         f"{prov_name} replied without JSON block:\n{cur_text[:500]}",
                                     )
+                            continue
+                        if (now - w.get("last_progress", now)) > 90:
+                            self.waiting.pop(bid, None)
+                            self.ctrl.add_event("AI_WINDOW", f"{prov_name} timed out waiting for a reply (sign in or check the AI window).")
                         continue
 
                     if self.ctrl.cancelled:
@@ -236,6 +323,16 @@ class BuiltInBrainManager:
 
                     prompt, img_b64 = self.ctrl.pop_prompt(bid)
                     if prompt:
+                        if is_auth:
+                            self.ctrl.requeue_prompt(bid, prompt, img_b64)
+                            if not self.visible.get(bid):
+                                self.open_brain(bid)
+                            self.ctrl.add_event(
+                                "AI_WINDOW",
+                                f"Please sign into {prov_name} in the opened window (or click 'AI App -> Open in Chrome' if Google blocks sign-in).",
+                            )
+                            time.sleep(3.0)
+                            continue
                         js_call = (
                             JS_HELPER
                             + f"\nwindow.__bodyAi.send({json.dumps(prompt)}, {json.dumps(img_b64)});"
@@ -243,18 +340,20 @@ class BuiltInBrainManager:
                         res = win.evaluate_js(js_call)
                         if isinstance(res, dict) and res.get("ok"):
                             prev_sent = st.get("latest") or ""
+                            now = time.time()
                             self.waiting[bid] = {
                                 "base_count": res.get("baseCount", 0),
                                 "last_text": "",
                                 "last_sent": prev_sent,
                                 "ticks": 0,
+                                "started_at": now,
+                                "last_progress": now,
                             }
                         else:
-                            # Re-queue and open built-in AI window so user can sign in
                             self.ctrl.requeue_prompt(bid, prompt, img_b64)
                             if not self.visible.get(bid):
                                 self.open_brain(bid)
-                            self.ctrl.add_event("AI_WINDOW", f"Please sign into {prov_name} in the opened AI window (one-time login).")
+                            self.ctrl.add_event("AI_WINDOW", f"Please sign into {prov_name} in the opened AI window (or switch to Chrome Bridge under AI App).")
                             time.sleep(3.0)
                 except Exception:
-                    pass
+                    self.ready_flags[bid] = False

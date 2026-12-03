@@ -31,6 +31,7 @@ jobs:
             --name "HINA" `
             --icon "ui\app.ico" `
             --add-data "ui;ui" `
+            --add-data "chrome_extension;chrome_extension" `
             --hidden-import pyttsx3.drivers `
             --hidden-import pyttsx3.drivers.sapi5 `
             --hidden-import pystray._win32 `
