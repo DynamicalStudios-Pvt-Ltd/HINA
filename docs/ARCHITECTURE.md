@@ -1,89 +1,95 @@
-# HINA — Technical Architecture & Protocol
+# HINA — Technical Architecture & API Reference (`v2.0.0`)
 
 > Maintained by [**DynamicalStudios Private Limited**](https://github.com/DynamicalStudios-Pvt-Ltd)
 
-## 1. High-Level Data Flow
+## 1. High-Level Architecture
 
 ```text
-User Input (Desktop UI / Mini HUD / Wake-Word Voice / Phone PWA / Telegram)
+User Input (Desktop UI / 3D Hina Stage / Macro Recorder / Voice / Phone PWA / Telegram)
    │
    ▼
 BodyController (body_app.py · 0.0.0.0:8765)
-   ├─► Built-in AI Windows (brain_webview.py · WebView2 + persistent storage)
-   └─► Optional Chrome Extension (chrome_extension/content.js + background.js)
+   ├─► Built-in WebView2 Brains (brain_webview.py · persistent cookies & custom URLs)
+   ├─► Chrome Extension Bridge (chrome_extension/content.js + background.js)
+   └─► Hybrid Direct LLM Engine (llm_backends.py · Ollama 127.0.0.1:11434 & OpenAI/Gemini/Anthropic APIs)
           │
-          ▼  (Returns JSON action block)
-   BodyController.handle_action(brain_id, action)
+          ▼  (Structured JSON Action OR Clean Conversational Reply)
+   BodyController.handle_action / handle_plain_reply
           │
-          ├─► "tool": "done" ──► Single-Brain finish OR Dual-Brain Handoff (Brain 1 ↔ Brain 2)
-          └─► Tool execution (pc_tools.py / memory_store.py / browser_task)
-                    │
-                    └─► Sends BODY EXECUTION RESULT (+ optional screenshot PNG) back to AI
+          ├─► "tool": "done" ──► HINA/DONE card + Emotion Pose + Single or Dual-Brain Handoff
+          └─► Tool & Swarm Execution:
+                ├─► pc_tools.py (UIA Tree First, Screen-Diff crop, WinRT OCR Self-Healing, Win32, ADB)
+                ├─► desktop_worker.py (Win32 CreateDesktopW isolated Hidden Desktop processes)
+                ├─► mcp_client.py (stdio & HTTP JSON-RPC 2.0 MCP tools)
+                ├─► plugin_loader.py (dynamic `plugins/*.py` SDK)
+                ├─► selector_memory.py (`data/hina_selectors.db` SQLite healed selectors)
+                └─► ThreadPoolExecutor (`spawn_subagents` up to 4 concurrent sub-tasks)
 ```
 
 ---
 
-## 2. Brain-Body JSON Protocol
+## 2. Brain-Body JSON Protocol & Expressions
 
-Every prompt sent to an AI Brain wraps the user’s request (plus optional saved notes/skills and active mode guidance) and instructs the AI to reply with one JSON block:
+Every prompt injects active mode guidance, saved notes/skills, Hermes-style learned preferences (`preferences`), frequent tool stats (`tool_stats`), `custom_prompt`, loaded plugin summaries, and connected MCP server hints:
 
 ```json
 {
-  "tool": "screenshot",
+  "tool": "get_ui_tree",
+  "emotion": "curious",
   "args": {
-    "active_window_only": false,
-    "annotate_ui": true,
-    "share_with_gemini": true
+    "title": "Visual Studio Code",
+    "max_elements": 60
   },
   "approved": true,
-  "say": "Taking a quick look at your screen!"
+  "say": "Let me inspect the window controls cleanly first!"
 }
 ```
 
-### Modes (`mode_profile`)
-- **`pilot`**: Windows automation, apps, files, and visual GUI actions.
-- **`coder`**: Code editing, test execution, `git_tool` checkpoints, and build verification.
-- **`researcher`**: Chrome tab reading, DOM inspection, summarization, and structured notes.
-
-### Dual-Brain Collaboration Flow
-1. **Brain 1 (Builder)** receives the task and runs `write_file` / `run_powershell` / tests.
-2. When Brain 1 sends `"tool": "done"`, `BodyController._handle_dual_brain_handoff` forwards Brain 1's summary (+ any mid-run **Steer** notes) to **Brain 2 (Reviewer)** if `brain-2` is connected.
-3. **Brain 2** inspects files and runs verification commands.
-4. When Brain 2 sends `"tool": "done"`:
-   - If `"approved": true` or `dual_round >= max_rounds`, the loop completes.
-   - Otherwise, feedback is routed back to **Brain 1** for the next refinement round.
+- **Supported `emotion` values:** `happy`, `excited`, `smug`, `curious`, `shy`, `proud`, `sleepy`, `clumsy`.
+- **Clean Plain Replies:** If a chat AI responds without a JSON block (such as conversational greetings), `handle_plain_reply()` logs a clean `HINA` card, updates mood (`chat`), and resets status to `Idle · Ready` cleanly.
 
 ---
 
-## 3. Local HTTP & LAN API Surface (`127.0.0.1:8765` / `0.0.0.0:8765`)
+## 3. Complete HTTP & LAN API Surface (`127.0.0.1:8765` / `0.0.0.0:8765`)
 
-All requests from non-localhost IP addresses require `remote_enabled = True` and a matching 6-digit PIN passed via the `X-Body-Pin` header or `?pin=` query parameter.
+Non-localhost requests require `remote_enabled = True` and matching 6-digit PIN (`X-Body-Pin` header or `?pin=`).
 
+### Core Control, 3D Companion & Auth
 | Endpoint | Method | Purpose |
 | --- | --- | --- |
-| `/` | `GET` | Serves the pure-black UI / Mobile PWA (`ui/index.html`) |
-| `/ui/state?since=<id>` | `GET` | Polls status, Brain online/provider flags, Hina mood, speaking state, and incremental event feed |
-| `/ui/command` | `POST` | Dispatches a new command to Brain 1 (auto-pops window if `auto_popup` is enabled) |
-| `/ui/steer` | `POST` | Queues a mid-run user steering instruction injected into the next AI prompt |
-| `/ui/stop` | `POST` | Cancels pending prompts and stops active Brain loops |
-| `/ui/share_screen` | `POST` | Captures UI-annotated screenshot and sends it with prompt |
-| `/ui/live_frame` | `GET` | Streams fast compressed JPEG frame of primary screen + `X-Screen-Width` / `X-Screen-Height` headers |
-| `/ui/remote_click` / `/ui/remote_type` | `POST` | Executes remote tap/click or paste+Enter from Live Screen viewer |
-| `/ui/undo` | `POST` | Restores or deletes the last file touched by `write_file` |
-| `/ui/schedules` | `GET`/`POST` | Lists or creates persistent Cron schedules and folder watchers (`data/schedules.json`) |
-| `/ui/ai_window` | `POST` | Toggles Built-in AI mode and opens/switches Brain 1 & Brain 2 provider windows |
-| `/extension/next_prompt` | `GET` | Chrome Extension polls for next queued prompt & optional base64 PNG |
-| `/extension/action` | `POST` | Chrome Extension submits parsed AI JSON response |
-| `/extension/browser_task` / `browser_result` | `GET`/`POST` | Relays active Chrome tab read/DOM commands |
+| `/` & `/pet` | `GET` | Main Web/PWA UI (`ui/index.html`) and transparent Desktop Companion (`ui/pet.html`) |
+| `/ui/state?since=<id>` | `GET` | Version (`2.0.0`), status, Brain backends/providers, mood, avatar version, macro state, and events |
+| `/ui/onboarding_status` | `GET` | First-launch wizard probe (Ollama availability, PIN, LAN URL, loaded plugins & MCP count) |
+| `/ui/command` / `/ui/steer` / `/ui/stop` | `POST` | Dispatch task (`learn_from_message` runs automatically), mid-run steer, or cancel |
+| `/ui/share_screen` & `/ui/live_frame` | `POST`/`GET` | Annotated screenshot prompt or fast Live JPEG viewer + remote click/type |
+| `/ui/avatar` & `/avatar/current.<ext>` | `POST`/`GET` | Upload/reset custom `.vrm`, `.glb`, or `.gltf` 3D character models as-is |
+| `/ui/preferences` | `GET`/`POST` | View/add/remove Hermes learned preferences and save `custom_prompt` |
+| `/ui/undo` | `POST` | Restore or remove the last file edited via `write_file` |
+
+### Ecosystem, Hybrid LLMs, Background Workers & Updater
+| Endpoint | Method | Purpose |
+| --- | --- | --- |
+| `/ui/ai_window` | `POST` | Open Built-in AI (`gemini`..`qwen` or `custom` URL) or Chrome Bridge fallback |
+| `/ui/llm_backends` | `GET`/`POST` | Probe Ollama, configure `webui`/`ollama`/`official_api`, fast router, and test completions |
+| `/ui/plugins` & `/ui/plugins/open_dir` | `GET`/`POST` | Inspect loaded `plugins/*.py` tools & open `plugins/` in Explorer |
+| `/ui/mcp` | `GET`/`POST` | List, add/update, remove, or probe stdio/HTTP JSON-RPC 2.0 MCP servers |
+| `/ui/routines` / `export` / `import` / `delete` | `GET`/`POST` | Saved routines, curated Community Packs, `.json` import & export |
+| `/ui/macro` | `GET`/`POST` | Start/stop/compile `"Watch Me Once"` workflow recordings into HINA Routines |
+| `/ui/desktop_worker` | `GET`/`POST` | Launch or clean up processes on a hidden Win32 `CreateDesktopW` desktop |
+| `/ui/selectors` | `GET` | Inspect SQLite healed UIA/DOM selectors & failure recovery logs |
+| `/ui/update/check` & `/ui/update/apply` | `GET`/`POST` | Check GitHub Releases (`DynamicalStudios-Pvt-Ltd/HINA`) & stage self-update for `HINA.exe` |
+| `/extension/*` | `GET`/`POST` | Chrome Bridge prompt polling, action replies, DOM execution & `heal_selector` sync |
 
 ---
 
-## 4. Storage & Persistence (`data/`)
+## 4. Storage & Persistence (`data/` — Excluded From Git)
 
-When frozen via PyInstaller (`HINA.exe`), `data/` and `screenshots/` are stored next to the executable:
+When running `HINA.exe`, `data/` and `plugins/` are resolved alongside the executable (`BASE_DIR`):
 
-- `data/webview_profile/` — Persistent WebView2 browser profile & AI logins (`private_mode=False`)
-- `data/memory.json` — User notes, saved routines, learned skills, remote PIN (`_remote_pin`), and optional Telegram settings (`_tg_token`, `_tg_chat_id`)
-- `data/schedules.json` — Persistent one-shot, interval, daily `HH:MM`, and folder watcher jobs
-- `data/backups/` — Pre-edit file snapshots and `undo_stack.json`
-- `data/history.jsonl` — Append-only session activity log
+- `data/webview_profile/` — Persistent WebView2 browser logins across all built-in AI windows
+- `data/memory.json` — Learned preferences (`preferences`), `custom_prompt`, `tool_stats`, notes, routines, skills, and PIN
+- `data/hina_selectors.db` — SQLite self-healing UIA & Chrome DOM selector database + failure logs
+- `data/mcp_servers.json` — Configured stdio/HTTP MCP server definitions
+- `data/api_config.json` — Ollama & Official REST API configuration (keys stored locally, never committed)
+- `data/macros.json` & `data/schedules.json` — Recorded Watch-Me-Once macros, Cron jobs & folder watchers
+- `data/backups/` & `data/history.jsonl` — Pre-edit file undo snapshots and session logs

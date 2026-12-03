@@ -1,59 +1,66 @@
-# HINA — User Guide & FAQ
+# HINA — User Guide & FAQ (`v2.0.0`)
 
-> Maintained by [**DynamicalStudios Private Limited**](https://github.com/DynamicalStudios-Pvt-Ltd)
-
-## 1. First Launch (`HINA.exe`)
-
-1. Download **`HINA.exe`** from [**Releases**](https://github.com/DynamicalStudios-Pvt-Ltd/HINA/releases/latest).
-2. Double-click **`HINA.exe`**. If Windows SmartScreen says *"Windows protected your PC"*, click **More info → Run anyway** (the binary is currently unsigned; you can also build directly from source).
-3. Click **AI App** in the top bar → select your preferred AI (**Gemini, ChatGPT, Claude, Grok, DeepSeek, or Perplexity**) → click **Open / Sign In**.
-4. Log in once inside that window. Closing the AI window hides it in the background while keeping your session signed in.
+> Maintained by [**DynamicalStudios Private Limited**](https://github.com/DynamicalStudios-Pvt-Ltd) · Founded by [**Dynamic**](https://github.com/Luckyonegamer)
 
 ---
 
-## 2. Using Dual-Brain Mode (2 AIs Collaborating)
+## 1. First Launch & 30-Second Onboarding Wizard
 
-1. Click **AI App** and sign into **both** **Brain 1** (Builder) and **Brain 2** (Reviewer) — for example, **Gemini** + **Claude** or **ChatGPT** + **Grok**.
-2. Click **⚡ Dual-Brain** in the composer bar.
-3. Send a coding or multi-step task (e.g., *"Create a Python FastAPI server in C:\Projects\api, write tests, and verify it runs"*).
-4. Watch Brain 1 write & test, and Brain 2 inspect & push refinements automatically.
-5. Type in the box and click **Steer** anytime to guide them mid-run, or click **Stop** to halt immediately.
-
----
-
-## 3. Phone Remote Control (Same Wi-Fi PWA + Live Screen)
-
-1. Click **Phone** in the top bar of the PC app.
-2. Copy or open the **Phone URL** (`http://<your-PC-LAN-IP>:8765`) on your phone's Chrome browser (both devices on the same Wi-Fi).
-3. Enter the **6-digit PIN** (or use the one-tap `?pin=` link).
-4. Tap **⋮ → Add to Home screen** in Chrome on Android to install it as a full-screen pure-black remote app.
-5. Tap **Live** anytime on your phone to see your PC screen live and tap anywhere to click that spot.
+1. Download **`HINA.exe`** from [**Releases**](https://github.com/DynamicalStudios-Pvt-Ltd/HINA/releases/latest) *(or build from source)*.
+2. Double-click **`HINA.exe`**. *(If Windows SmartScreen shows "Unknown publisher", click **More info -> Run anyway**. Once a commercial Authenticode certificate is applied to `installer/HINA_Setup.iss` / `HINA.exe`, SmartScreen clears automatically.)*
+3. On first launch, the **30-Second Onboarding Wizard** automatically:
+   - Probes your system for local **Ollama** (`127.0.0.1:11434`), **Built-in WebView2 Brains**, loaded **`plugins/`**, and **MCP servers**.
+   - Shows your **6-digit Phone Remote PWA PIN** & Wi-Fi URL.
+   - Offers a **1-click Safe System Health Demo** to test Hina end-to-end immediately.
 
 ---
 
-## 4. Telegram Bot (Control Over Mobile Data Away From Home)
+## 2. Connecting AI Brains (Free WebView, Chrome Bridge, Ollama & Official APIs)
 
-1. Message `@BotFather` on Telegram → `/newbot` → copy the **Bot Token**.
-2. Message `@userinfobot` on Telegram to get your numeric **Chat ID**.
-3. Open **Phone** inside HINA on your PC → paste your Bot Token & Chat ID → click **Save Bot**.
-4. Now you can message your Telegram bot from anywhere in the world (and screenshots taken during Telegram tasks are sent back as photos!).
+Open **AI App** in the top bar:
 
----
-
-## 5. Android Phone Control (ADB)
-
-1. Install Android Platform Tools on Windows:
-   ```powershell
-   winget install Google.PlatformTools
-   ```
-2. Enable **Developer Options → USB Debugging** (or Wireless Debugging) on your Android phone and connect it.
-3. Ask HINA: *"Check connected Android devices via ADB"* or *"Take a screenshot of my Android phone"*.
+- **Option A — Built-in Free AI Windows (Standalone):** Pick **Gemini, ChatGPT, Claude, Grok, DeepSeek, Perplexity, Copilot, Le Chat, Qwen**, or **Custom Chatbot URL...** (e.g., Poe, HuggingChat, or local WebUIs) -> click **Open / Sign In**. Logins persist locally in `data/webview_profile/`.
+- **Option B — Chrome Bridge (Recommended if Google OAuth blocks embedded browsers):** Click **Open in Chrome** in **AI App**, load `chrome_extension/` once via `chrome://extensions` -> **Load unpacked**, and refresh your AI tab.
+- **Option C — Local Ollama (Offline, ~0.2s–2s Routing):** Set Brain 1 or Brain 2 backend to **`Local Ollama (Offline)`** (or check **Fast Ollama Router** to auto-route text tasks when Ollama is running).
+- **Option D — Official REST APIs:** Set backend to **`Official API`**, choose **OpenAI / Compatible**, **Google Gemini API**, or **Anthropic Claude API**, and enter your key & model (stored locally in `data/api_config.json`, masked in the UI).
 
 ---
 
-## 6. Troubleshooting
+## 3. Customizing 3D Hina, Expressions, Prompt & Preferences
 
-- **Voice Always-Listen triggers unexpectedly:** Make sure **Wake Word ("Hey Hina")** is checked in **Settings**, and start commands with *"Hey Hina..."*.
-- **Phone can’t reach the LAN URL:** Allow Python / `HINA.exe` through Windows Defender Firewall on **Private** networks, and confirm both phone and PC are on the same Wi-Fi subnet.
-- **UI element click missed on a custom app/game:** Ask the AI to run `ocr_screen` (offline Windows OCR) or `screenshot` and use `mouse_click` coordinates.
-- **Want to undo an AI file change:** Click **Undo** in the header (or **History → Undo Last Edit**).
+- **Interactive 3D Companion:** Drag Hina across the composer, click/poke her (`clumsy`), or hover to trigger quick actions (`Walk`, `Sit`, `Smug`, `Excited`, `Shy`, `Sleepy`, `Desktop Pet`).
+- **Load Your Own 3D Character As-Is:** Open **Settings -> Custom 3D Character** -> click **Load 3D** and select any **`.vrm`, `.glb`, or `.gltf`** file. HINA preserves your model's original geometry, textures, materials, and embedded animations while scaling it to the stage. Click **Reset** anytime to restore built-in Hina.
+- **Custom Persona Prompt & Learned Preferences:** In **Settings**, edit **Custom Hina Prompt** (or tap a preset like **Anime Partner** / **Senior Dev**) and view/manage **Learned Preferences**—Hina also learns your name, tools, and style automatically from chat!
+
+---
+
+## 4. Plugins SDK (`plugins/`), MCP Servers & Community Routines
+
+- **Drop-In Python Plugins:** Open **Settings -> Plugins & MCP -> Open Folder** (`plugins/`). Drop any `.py` file defining `TOOL_NAME`, `TOOL_DESCRIPTION` (or docstring), and `def run(args: dict) -> str`—click **Reload** and all AI Brains can call your tool immediately. Starter plugins included: `file_hash` (`quick_hash.py`) and `port_check` (`port_check.py`).
+- **MCP Servers:** In **Settings -> Plugins & MCP**, add any stdio MCP command (e.g., `npx @modelcontextprotocol/server-filesystem C:\Projects`) or HTTP JSON-RPC URL, then click **Test** to inspect discovered tools.
+- **Routine Marketplace & Macro Recorder:** Open **Routines** to 1-click install curated packs, **Export / Import `.json`** routine packs, or click **⏺ Rec** (**Watch Me Once**) to record a manual click workflow and convert it straight into an editable Routine.
+
+---
+
+## 5. True Background Execution, Dual-Brain & Parallel Sub-Agents
+
+- **⚡ Dual-Brain Mode:** Pair **Brain 1 (Builder)** + **Brain 2 (Reviewer)** across any backends/providers. Use **Steer** to guide mid-run or **Stop** to halt cleanly.
+- **Parallel Sub-Agents (`spawn_subagents`):** Brains can fan out up to 4 independent subtasks concurrently (e.g., hashing/port checks, file reads, or sub-LLM calls).
+- **Hidden Virtual Desktop (`CreateDesktopW`):** Launch apps/scripts completely off-screen on `HINA_WorkerDesktop` via **Plugins & MCP** or the `hidden_desktop_run` tool without stealing focus from your main desktop.
+- **UIA Tree First + Self-Healing:** HINA queries `get_ui_tree` before heavy screenshots and automatically heals shifted UI/Chrome buttons using WinRT OCR + `data/hina_selectors.db` SQLite memory.
+
+---
+
+## 6. Phone Remote PWA, Telegram Bot & Android ADB
+
+1. **Same Wi-Fi PWA:** Click **Phone** -> open the LAN URL on your phone in Chrome -> enter the 6-digit PIN -> **Add to Home screen** for **HINA Remote** + **Live** clickable screen viewer.
+2. **Telegram Anywhere Remote:** Create a bot via `@BotFather`, get your Chat ID via `@userinfobot`, and save both in **Phone** for remote commands + `sendPhoto` screenshots on mobile data.
+3. **Android ADB:** Install Android Platform Tools (`winget install Google.PlatformTools`), enable USB/Wireless Debugging, and ask HINA *"Check connected Android devices via ADB"*.
+
+---
+
+## 7. Updates & Troubleshooting
+
+- **In-App Updates:** Open **Settings -> Check Updates** to query GitHub Releases and 1-click update + restart `HINA.exe`.
+- **Voice Always-Listen:** Enable **Wake Word ("Hey Hina")** in **Settings** and start voice commands with `"Hey Hina..."`.
+- **Undo Mistakes:** Click **Undo** in the header (or **History -> Undo Last Edit**) to restore any file changed by `write_file`.

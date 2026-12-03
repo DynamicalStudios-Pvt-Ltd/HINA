@@ -60,10 +60,15 @@
 ### 1. Screen Vision, UI Automation & Input
 | Tool | Purpose |
 | --- | --- |
+| `get_ui_tree` | Extracts structured Windows UIA accessibility tree elements cleanly with **zero screenshot overhead** (and updates SQLite selector memory). |
+| `screen_diff` | Captures changed screen `bounding_box` via `ImageChops.difference` (or custom `[x,y,w,h]` crop) to minimize image payloads. |
 | `screenshot` | Captures primary monitor or active/named window, overlays `[1]`, `[2]`, `[3]` labels on buttons/inputs via Windows UI Automation, and attaches PNG to the AI. |
-| `bg_click_element` | Triggers Windows UIA `InvokePattern` / `TogglePattern` / `SelectionItemPattern` **in the background without moving your physical mouse** (auto-falls back to cursor click if unsupported). |
-| `bg_type_element` | Sets input text via Windows UIA `ValuePattern` without stealing keyboard focus. |
-| `click_element` | Clicks any UI-tagged `[id]` element (`left`, `right`, `double`). |
+| `bg_click_element` | Triggers Windows UIA `InvokePattern` / `TogglePattern` / `SelectionItemPattern` in background, **self-healing via WinRT OCR + SQLite** if targets shift. |
+| `bg_type_element` | Sets input text via Windows UIA `ValuePattern` without stealing keyboard focus (with self-healing OCR fallback). |
+| `click_element` | Clicks any UI-tagged `[id]` element (`left`, `right`, `double`) with optional `target_label` OCR self-healing. |
+| `hidden_desktop_run` | Launches a Windows app or script on an isolated Win32 `CreateDesktopW` worker desktop (`HINA_WorkerDesktop`) completely out of sight. |
+| `spawn_subagents` | Runs up to **4 parallel sub-tasks** (`tool` executions or Ollama/API sub-LLM calls) concurrently via `ThreadPoolExecutor`. |
+| `mcp_list_tools` / `mcp_call_tool` | Lists and calls tools on any configured stdio or HTTP JSON-RPC 2.0 MCP server. |
 | `ocr_screen` | Runs built-in offline **Windows WinRT OCR** (`Windows.Media.Ocr`) to read text + `(x, y)` coordinates from any screen or image. |
 | `mouse_click` / `scroll` / `type_text` / `hotkey` | Direct Win32 cursor clicking, vertical scrolling, typing, and keyboard shortcuts (`["ctrl", "c"]`, `["alt", "tab"]`, `["win", "r"]`). |
 
