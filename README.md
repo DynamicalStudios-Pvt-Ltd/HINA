@@ -6,12 +6,12 @@
 
 *Built by **DynamicalStudios Private Limited***
 
-[![Latest Release](https://img.shields.io/github/v/release/Luckyonegamer/web-ai-body?style=for-the-badge&color=ffffff&labelColor=000000)](https://github.com/Luckyonegamer/web-ai-body/releases/latest)
-[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-000000?style=for-the-badge&logo=windows)](https://github.com/Luckyonegamer/web-ai-body/releases/latest)
-[![Python](https://img.shields.io/badge/Python-3.11%2B-000000?style=for-the-badge&logo=python)](https://github.com/Luckyonegamer/web-ai-body)
+[![Latest Release](https://img.shields.io/github/v/release/DynamicalStudios-Pvt-Ltd/web-ai-body?style=for-the-badge&color=ffffff&labelColor=000000)](https://github.com/DynamicalStudios-Pvt-Ltd/web-ai-body/releases/latest)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-000000?style=for-the-badge&logo=windows)](https://github.com/DynamicalStudios-Pvt-Ltd/web-ai-body/releases/latest)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-000000?style=for-the-badge&logo=python)](https://github.com/DynamicalStudios-Pvt-Ltd/web-ai-body)
 [![License: MIT](https://img.shields.io/badge/License-MIT-000000?style=for-the-badge)](LICENSE)
 
-[**⬇️ Download `Web-AI Body.exe`**](https://github.com/Luckyonegamer/web-ai-body/releases/latest) · [**🐞 Report Issue**](https://github.com/Luckyonegamer/web-ai-body/issues)
+[**⬇️ Download `Web-AI Body.exe`**](https://github.com/DynamicalStudios-Pvt-Ltd/web-ai-body/releases/latest) · [**🐞 Report Issue**](https://github.com/DynamicalStudios-Pvt-Ltd/web-ai-body/issues)
 
 </div>
 
@@ -38,7 +38,7 @@ Web-AI Body turns your favorite web AIs (**Gemini, ChatGPT, Claude, Grok, DeepSe
 
 ## 🚀 Quick Start (Standalone `.exe`)
 
-1. Download **`Web-AI Body.exe`** from the [**Latest Release**](https://github.com/Luckyonegamer/web-ai-body/releases/latest).
+1. Download **`Web-AI Body.exe`** from the [**Latest Release**](https://github.com/DynamicalStudios-Pvt-Ltd/web-ai-body/releases/latest).
 2. Double-click **`Web-AI Body.exe`** *(if Windows SmartScreen shows "Unknown publisher", click **More info → Run anyway**)*.
 3. Click **AI App** in the top bar → pick your AI (**Gemini, ChatGPT, Claude, Grok, DeepSeek, or Perplexity**) → click **Open / Sign In** once.
 4. Type or speak a command (or click **🖥 Screen** / **Live** / **Hina**)!
@@ -48,7 +48,7 @@ Web-AI Body turns your favorite web AIs (**Gemini, ChatGPT, Claude, Grok, DeepSe
 ## 🛠 Run From Source (Developers)
 
 ```powershell
-git clone https://github.com/Luckyonegamer/web-ai-body.git
+git clone https://github.com/DynamicalStudios-Pvt-Ltd/web-ai-body.git
 cd web-ai-body
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
