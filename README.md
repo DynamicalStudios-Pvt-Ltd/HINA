@@ -11,7 +11,7 @@
 [![Python](https://img.shields.io/badge/Python-3.11%2B-000000?style=for-the-badge&logo=python)](https://github.com/DynamicalStudios-Pvt-Ltd/web-ai-body)
 [![License: MIT](https://img.shields.io/badge/License-MIT-000000?style=for-the-badge)](LICENSE)
 
-[**⬇️ Download `Web-AI Body.exe`**](https://github.com/DynamicalStudios-Pvt-Ltd/web-ai-body/releases/latest) · [**💬 Discussions**](https://github.com/DynamicalStudios-Pvt-Ltd/web-ai-body/discussions) · [**🐞 Report Bug**](https://github.com/DynamicalStudios-Pvt-Ltd/web-ai-body/issues/new?template=bug_report.yml) · [**✨ Request Feature**](https://github.com/DynamicalStudios-Pvt-Ltd/web-ai-body/issues/new?template=feature_request.yml)
+[**⬇️ Download `Web-AI Body.exe`**](https://github.com/DynamicalStudios-Pvt-Ltd/web-ai-body/releases/latest) · [**📘 User Guide**](docs/USER_GUIDE.md) · [**🏗 Architecture**](docs/ARCHITECTURE.md) · [**💬 Discussions**](https://github.com/DynamicalStudios-Pvt-Ltd/web-ai-body/discussions) · [**🐞 Report Bug**](https://github.com/DynamicalStudios-Pvt-Ltd/web-ai-body/issues/new?template=bug_report.yml)
 
 </div>
 
