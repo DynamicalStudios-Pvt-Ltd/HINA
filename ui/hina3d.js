@@ -227,7 +227,8 @@ function drawAnimeFaceCanvas(ctx, expr, blinkAmt, mouthAmt) {
   ctx.fillRect(0, 0, w, h);
 
   // Soft blush + anime hatching
-  const blushAlpha = expr === "clumsy" || expr === "happy" ? 0.65 : 0.48;
+  const highBlush = expr === "shy" ? 0.92 : (expr === "clumsy" || expr === "happy" || expr === "excited" || expr === "proud" ? 0.68 : 0.48);
+  const blushAlpha = highBlush;
   ctx.fillStyle = `rgba(255, 118, 148, ${blushAlpha * 0.72})`;
   for (const sx of [0.28, 0.72]) {
     ctx.beginPath();
@@ -266,7 +267,7 @@ function drawAnimeFaceCanvas(ctx, expr, blinkAmt, mouthAmt) {
       return;
     }
 
-    if (expr === "happy") {
+    if (expr === "happy" || expr === "proud") {
       ctx.strokeStyle = "#141020";
       ctx.lineWidth = 5;
       ctx.lineCap = "round";
@@ -276,7 +277,12 @@ function drawAnimeFaceCanvas(ctx, expr, blinkAmt, mouthAmt) {
       return;
     }
 
-    const lidRelax = expr === "scanning" ? 0.94 : 0.78;
+    const lidRelax =
+      expr === "scanning" || expr === "curious" ? 0.94 :
+      expr === "excited" ? 0.98 :
+      expr === "smug" ? 0.54 :
+      expr === "sleepy" ? 0.30 :
+      expr === "shy" ? 0.70 : 0.78;
     const openH = Math.max(0.06, (1 - blinkAmt) * lidRelax);
 
     ctx.save();
@@ -294,14 +300,16 @@ function drawAnimeFaceCanvas(ctx, expr, blinkAmt, mouthAmt) {
     ctx.fill();
 
     // Luminous Golden-Amber Iris
-    const grad = ctx.createRadialGradient(0, 3, 4, 0, 0, 22);
+    const irisOffsetY = expr === "smug" ? 2.5 : (expr === "sleepy" ? 4 : 1);
+    const irisOffsetX = expr === "shy" ? (isLeft ? 4 : 4) : 0;
+    const grad = ctx.createRadialGradient(irisOffsetX, irisOffsetY + 2, 4, irisOffsetX, irisOffsetY, 22);
     grad.addColorStop(0, "#713f12");
     grad.addColorStop(0.32, "#facc15");
     grad.addColorStop(0.76, "#fef08a");
     grad.addColorStop(1, "#a16207");
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.ellipse(0, 1, 18.5, 20, 0, 0, Math.PI * 2);
+    ctx.ellipse(irisOffsetX, irisOffsetY, 18.5, 20, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.strokeStyle = "#422006";
@@ -310,16 +318,32 @@ function drawAnimeFaceCanvas(ctx, expr, blinkAmt, mouthAmt) {
 
     ctx.fillStyle = "#1b140d";
     ctx.beginPath();
-    ctx.ellipse(0, 1, 6.2, 8.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(irisOffsetX, irisOffsetY, 6.2, 8.2, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = "#ffffff";
     ctx.beginPath();
-    ctx.ellipse(-6.5, -7, 5.2, 6, -0.25, 0, Math.PI * 2);
+    ctx.ellipse(irisOffsetX - 6.5, irisOffsetY - 8, 5.2, 6, -0.25, 0, Math.PI * 2);
     ctx.fill();
     ctx.beginPath();
-    ctx.arc(6.5, 8, 2.8, 0, Math.PI * 2);
+    ctx.arc(irisOffsetX + 6.5, irisOffsetY + 7, 2.8, 0, Math.PI * 2);
     ctx.fill();
+
+    if (expr === "excited") {
+      // Twinkling anime star catchlight inside each eye
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.moveTo(irisOffsetX + 1, irisOffsetY - 12);
+      ctx.lineTo(irisOffsetX + 3.5, irisOffsetY - 5);
+      ctx.lineTo(irisOffsetX + 9, irisOffsetY - 3);
+      ctx.lineTo(irisOffsetX + 3.5, irisOffsetY - 1);
+      ctx.lineTo(irisOffsetX + 1, irisOffsetY + 5);
+      ctx.lineTo(irisOffsetX - 1.5, irisOffsetY - 1);
+      ctx.lineTo(irisOffsetX - 7, irisOffsetY - 3);
+      ctx.lineTo(irisOffsetX - 1.5, irisOffsetY - 5);
+      ctx.closePath();
+      ctx.fill();
+    }
 
     ctx.restore();
 
@@ -328,14 +352,14 @@ function drawAnimeFaceCanvas(ctx, expr, blinkAmt, mouthAmt) {
     ctx.lineWidth = 6.2;
     ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(cx - dir * 24, topY + 6);
-    ctx.quadraticCurveTo(cx, topY - 8, cx + dir * 27, topY + 4);
+    ctx.moveTo(cx - dir * 24, topY + (expr === "smug" ? 2 : 6));
+    ctx.quadraticCurveTo(cx, topY - (expr === "smug" ? 2 : 8), cx + dir * 27, topY + 4);
     ctx.stroke();
 
     ctx.lineWidth = 3.8;
     ctx.beginPath();
     ctx.moveTo(cx + dir * 23, topY + 4);
-    ctx.lineTo(cx + dir * 34, topY - 4);
+    ctx.lineTo(cx + dir * 34, topY - (expr === "sleepy" ? 0 : 4));
     ctx.stroke();
 
     if (openH > 0.3) {
@@ -363,10 +387,17 @@ function drawAnimeFaceCanvas(ctx, expr, blinkAmt, mouthAmt) {
   ctx.lineCap = "round";
   for (const side of [-1, 1]) {
     const bx = w * (side < 0 ? 0.34 : 0.66);
-    const tilt = expr === "clumsy" ? side * 8 : expr === "coding" ? -side * 5 : side * -3;
+    const tilt =
+      expr === "clumsy" || expr === "shy" ? side * 7 :
+      expr === "coding" ? -side * 5 :
+      expr === "smug" ? (side < 0 ? 5 : -6) :
+      expr === "curious" ? (side < 0 ? -2 : -7) :
+      expr === "sleepy" ? side * 4 :
+      side * -3;
+    const by = h * (expr === "excited" || expr === "curious" ? 0.335 : 0.355);
     ctx.beginPath();
-    ctx.moveTo(bx - 16, h * 0.355 + tilt);
-    ctx.quadraticCurveTo(bx, h * 0.335 - Math.abs(tilt) * 0.2, bx + 16, h * 0.355 - tilt);
+    ctx.moveTo(bx - 16, by + tilt);
+    ctx.quadraticCurveTo(bx, by - 6 - Math.abs(tilt) * 0.2, bx + 16, by - tilt);
     ctx.stroke();
   }
 
@@ -389,13 +420,41 @@ function drawAnimeFaceCanvas(ctx, expr, blinkAmt, mouthAmt) {
     ctx.quadraticCurveTo(mx - 6, my - 5, mx, my + 2);
     ctx.quadraticCurveTo(mx + 6, my + 8, mx + 13, my);
     ctx.stroke();
-  } else if (expr === "happy") {
+  } else if (expr === "happy" || expr === "excited") {
     ctx.fillStyle = "#c93858";
     ctx.beginPath();
-    ctx.moveTo(mx - 14, my - 2);
-    ctx.quadraticCurveTo(mx, my + 16, mx + 14, my - 2);
+    ctx.moveTo(mx - 15, my - 2);
+    ctx.quadraticCurveTo(mx, my + (expr === "excited" ? 19 : 16), mx + 15, my - 2);
     ctx.closePath();
     ctx.fill();
+    ctx.stroke();
+  } else if (expr === "smug") {
+    ctx.beginPath();
+    ctx.moveTo(mx - 12, my + 3);
+    ctx.quadraticCurveTo(mx + 3, my + 5, mx + 15, my - 5);
+    ctx.stroke();
+  } else if (expr === "proud") {
+    ctx.beginPath();
+    ctx.moveTo(mx - 13, my);
+    ctx.quadraticCurveTo(mx, my + 10, mx + 13, my - 1);
+    ctx.stroke();
+  } else if (expr === "curious") {
+    ctx.fillStyle = "#d95370";
+    ctx.beginPath();
+    ctx.ellipse(mx, my + 3, 5.5, 6.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (expr === "sleepy") {
+    ctx.fillStyle = "#c93858";
+    ctx.beginPath();
+    ctx.ellipse(mx, my + 3, 6.5, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (expr === "shy") {
+    ctx.beginPath();
+    ctx.moveTo(mx - 9, my + 2);
+    ctx.quadraticCurveTo(mx - 3, my + 5, mx, my + 2);
+    ctx.quadraticCurveTo(mx + 4, my - 1, mx + 9, my + 2);
     ctx.stroke();
   } else {
     // Cute expressive anime lip line + subtle rosy tint
@@ -995,6 +1054,8 @@ export class Hina3DController {
     this.builtin = buildStylizedAnimeHina(this.gradMap);
     this.avatarGroup.add(this.builtin.root);
     this.vrm = null;
+    this.customModel = null;
+    this.mixer = null;
     this.vrmVersion = -1;
 
     this.worldSpanX = mode === "pet" ? 0.45 : 2.35;
@@ -1101,9 +1162,9 @@ export class Hina3DController {
     if (typeof avatarVersion === "number" && avatarVersion !== this.vrmVersion) {
       this.vrmVersion = avatarVersion;
       if (avatarUrl) {
-        this.loadVRM(`${avatarUrl}?v=${avatarVersion}`);
+        this.loadAvatar(`${avatarUrl}?v=${avatarVersion}`);
       } else {
-        this.unloadVRM();
+        this.unloadAvatar();
       }
     }
   }
@@ -1118,38 +1179,77 @@ export class Hina3DController {
   }
 
   unloadVRM() {
+    this.unloadAvatar();
+  }
+
+  unloadAvatar() {
+    if (this.mixer) {
+      this.mixer.stopAllAction();
+      this.mixer = null;
+    }
     if (this.vrm) {
       this.avatarGroup.remove(this.vrm.scene);
       this.vrm = null;
+    }
+    if (this.customModel) {
+      this.avatarGroup.remove(this.customModel);
+      this.customModel = null;
     }
     this.builtin.root.visible = true;
   }
 
   async loadVRM(url) {
+    return this.loadAvatar(url);
+  }
+
+  async loadAvatar(url) {
     try {
       const loader = new GLTFLoader();
       loader.register((parser) => new VRMLoaderPlugin(parser));
       const gltf = await loader.loadAsync(url);
-      const vrm = gltf.userData.vrm;
-      if (!vrm) return;
-      VRMUtils.removeUnnecessaryVertices(gltf.scene);
-      VRMUtils.rotateVRM0(vrm);
-      const box = new THREE.Box3().setFromObject(vrm.scene);
-      const size = new THREE.Vector3();
-      box.getSize(size);
-      if (size.y > 0.1) {
-        const s = 1.66 / size.y;
-        vrm.scene.scale.setScalar(s);
-        box.setFromObject(vrm.scene);
-        vrm.scene.position.y -= box.min.y;
+      const vrm = gltf.userData && gltf.userData.vrm ? gltf.userData.vrm : null;
+      const rootScene = vrm ? vrm.scene : gltf.scene;
+      if (!rootScene) return;
+
+      if (vrm) {
+        VRMUtils.removeUnnecessaryVertices(gltf.scene);
+        VRMUtils.rotateVRM0(vrm);
       }
-      this.unloadVRM();
-      this.vrm = vrm;
+
+      // Normalize any uploaded .vrm / .glb / .gltf scale cleanly while keeping meshes & materials as-is
+      const box = new THREE.Box3().setFromObject(rootScene);
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+      const maxDim = Math.max(size.y, size.x * 0.7, size.z * 0.7, 0.01);
+      const targetH = size.y > 0.05 ? 1.64 / size.y : 1.5 / maxDim;
+      rootScene.scale.multiplyScalar(targetH);
+      rootScene.updateMatrixWorld(true);
+      box.setFromObject(rootScene);
+      box.getCenter(center);
+      rootScene.position.x -= center.x;
+      rootScene.position.z -= center.z;
+      rootScene.position.y -= box.min.y;
+
+      this.unloadAvatar();
       this.builtin.root.visible = false;
-      this.avatarGroup.add(vrm.scene);
+      this.avatarGroup.add(rootScene);
+
+      if (vrm) {
+        this.vrm = vrm;
+      } else {
+        this.customModel = rootScene;
+        if (gltf.animations && gltf.animations.length > 0) {
+          this.mixer = new THREE.AnimationMixer(rootScene);
+          const idleClip =
+            gltf.animations.find((c) => /idle|stand|breathe/i.test(c.name || "")) || gltf.animations[0];
+          this.mixer.clipAction(idleClip).play();
+        }
+      }
     } catch (err) {
-      console.warn("[HINA 3D] Failed to load VRM, falling back to built-in Hina:", err);
-      this.unloadVRM();
+      console.warn("[HINA 3D] Failed to load 3D character (.vrm/.glb/.gltf), falling back to built-in Hina:", err);
+      this.unloadAvatar();
     }
   }
 
@@ -1181,7 +1281,7 @@ export class Hina3DController {
     }
 
     if (this.elapsed > this.behaviorUntil) {
-      const choices = ["walk", "sit", "relax", "vibe"];
+      const choices = ["walk", "sit", "relax", "vibe", "curious", "sleepy"];
       const next = choices[Math.floor(Math.random() * choices.length)];
       this.idleBehavior = next;
       if (next === "walk") {
@@ -1333,6 +1433,90 @@ export class Hina3DController {
       p.rKneeX = jump * 1.1;
       p.expr = "happy";
       p.prop = "sparkles";
+    } else if (act === "smug") {
+      p.hipsY = 0.94;
+      p.hipsRotY = 0.22;
+      p.headY = -0.14 + this.mouseNorm.x * 0.22;
+      p.headZ = -0.1 + Math.sin(t * 1.6) * 0.04;
+      p.lShoulderZ = 0.52;
+      p.lElbowX = -1.35;
+      p.rShoulderX = -0.45;
+      p.rShoulderZ = -0.25;
+      p.rElbowX = -1.05 + Math.sin(t * 2.5) * 0.12;
+      p.lHipZ = 0.06;
+      p.rHipZ = -0.02;
+      p.expr = "smug";
+    } else if (act === "excited") {
+      const jump = Math.abs(Math.sin(t * 9.0)) * 0.18;
+      p.hipsY = 0.94 + jump;
+      p.lShoulderX = -2.25 + Math.sin(t * 11) * 0.25;
+      p.lShoulderZ = 0.36;
+      p.rShoulderX = -2.25 - Math.sin(t * 11) * 0.25;
+      p.rShoulderZ = -0.36;
+      p.lKneeX = jump * 1.15;
+      p.rKneeX = jump * 1.15;
+      p.expr = "excited";
+      p.prop = "sparkles";
+    } else if (act === "curious") {
+      p.hipsY = 0.94 + Math.sin(t * 1.8) * 0.015;
+      p.headZ = 0.24 + Math.sin(t * 1.5) * 0.04;
+      p.headY = Math.sin(t * 1.4) * 0.2 + this.mouseNorm.x * 0.18;
+      p.rShoulderX = -0.85;
+      p.rShoulderZ = -0.14;
+      p.rElbowX = -1.38;
+      p.lShoulderZ = 0.22;
+      p.lElbowX = -0.4;
+      p.expr = "curious";
+      p.prop = "cubes";
+    } else if (act === "shy") {
+      p.hipsY = 0.92 + Math.sin(t * 2.2) * 0.01;
+      p.spineX = 0.05;
+      p.headX = 0.14;
+      p.headZ = 0.16 + Math.sin(t * 2.4) * 0.05;
+      p.lHipZ = -0.06;
+      p.rHipZ = 0.06;
+      p.lShoulderX = -0.48;
+      p.lShoulderZ = -0.18;
+      p.lElbowX = -0.95;
+      p.rShoulderX = -0.48;
+      p.rShoulderZ = 0.18;
+      p.rElbowX = -0.95;
+      p.expr = "shy";
+    } else if (act === "proud") {
+      p.hipsY = 0.96 + Math.sin(t * 2.6) * 0.02;
+      p.spineX = -0.09;
+      p.headX = -0.08;
+      p.lShoulderZ = 0.56;
+      p.lElbowX = -1.36;
+      p.rShoulderZ = -0.56;
+      p.rElbowX = -1.36;
+      p.expr = "proud";
+      p.prop = "sparkles";
+    } else if (act === "sleepy") {
+      const sway = Math.sin(t * 1.1);
+      p.hipsY = 0.91 + sway * 0.012;
+      p.spineX = 0.08;
+      p.headX = 0.22 + Math.max(0, sway) * 0.12;
+      p.headZ = Math.cos(t * 0.85) * 0.1;
+      p.lShoulderX = 0.12;
+      p.lShoulderZ = 0.08;
+      p.lElbowX = -0.15;
+      p.rShoulderX = 0.12;
+      p.rShoulderZ = -0.08;
+      p.rElbowX = -0.15;
+      p.expr = "sleepy";
+    } else if (act === "chat") {
+      const talk = Math.sin(t * 3.8);
+      p.hipsY = 0.94 + Math.sin(t * 2.2) * 0.014;
+      p.headZ = talk * 0.06;
+      p.rShoulderX = -0.58 + talk * 0.12;
+      p.rShoulderZ = -0.22;
+      p.rElbowX = -0.92 + talk * 0.18;
+      p.lShoulderX = -0.24;
+      p.lShoulderZ = 0.2;
+      p.lElbowX = -0.55;
+      p.expr = (this.mood && this.mood !== "idle") ? this.mood : "happy";
+      if (p.expr === "happy" || p.expr === "excited" || p.expr === "proud") p.prop = "sparkles";
     } else if (act === "clumsy") {
       p.hipsY = 0.89;
       p.spineX = -0.08;
@@ -1358,6 +1542,9 @@ export class Hina3DController {
       p.lHipZ = 0.02;
       p.rHipZ = -0.06;
       p.rKneeX = 0.08;
+      if (["happy", "smug", "excited", "curious", "shy", "proud", "sleepy"].includes(this.mood)) {
+        p.expr = this.mood;
+      }
     }
 
     return p;
@@ -1421,8 +1608,9 @@ export class Hina3DController {
     const em = this.vrm.expressionManager;
     if (em) {
       em.setValue("blink", this.blinkAmt);
-      em.setValue("happy", p.expr === "happy" ? 1 : 0);
-      em.setValue("surprised", p.expr === "clumsy" ? 0.85 : 0);
+      em.setValue("happy", ["happy", "excited", "proud", "smug"].includes(p.expr) ? 1 : 0);
+      em.setValue("relaxed", ["sleepy", "smug"].includes(p.expr) ? 0.65 : 0);
+      em.setValue("surprised", ["clumsy", "curious"].includes(p.expr) ? 0.8 : 0);
       em.setValue("aa", this.isSpeaking ? 0.35 + 0.55 * Math.abs(Math.sin(this.elapsed * 14)) : 0);
     }
     this.vrm.update(dt);
@@ -1501,6 +1689,12 @@ export class Hina3DController {
 
     if (this.vrm) {
       this._applyVRMPose(pose, dt);
+    } else if (this.customModel) {
+      if (this.mixer) {
+        this.mixer.update(dt);
+      } else {
+        this.avatarGroup.position.y = this.posY + Math.sin(this.elapsed * 2.1) * 0.012;
+      }
     } else {
       this._applyBuiltinPose(pose);
     }

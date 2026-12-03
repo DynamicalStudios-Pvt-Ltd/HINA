@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -26,10 +27,21 @@ def _ensure_dirs():
     os.makedirs(BACKUPS_DIR, exist_ok=True)
 
 
+def _default_memory() -> dict:
+    return {
+        "notes": {},
+        "routines": {},
+        "skills": {},
+        "preferences": [],
+        "custom_prompt": "",
+        "tool_stats": {},
+    }
+
+
 def load_memory() -> dict:
     _ensure_dirs()
     if not os.path.isfile(MEMORY_FILE):
-        return {"notes": {}, "routines": {}, "skills": {}}
+        return _default_memory()
     try:
         with open(MEMORY_FILE, "r", encoding="utf-8") as f:
             data = json.load(f)
@@ -37,10 +49,13 @@ def load_memory() -> dict:
                 data.setdefault("notes", {})
                 data.setdefault("routines", {})
                 data.setdefault("skills", {})
+                data.setdefault("preferences", [])
+                data.setdefault("custom_prompt", "")
+                data.setdefault("tool_stats", {})
                 return data
     except Exception:
         pass
-    return {"notes": {}, "routines": {}, "skills": {}}
+    return _default_memory()
 
 
 def save_memory_data(data: dict):
@@ -80,6 +95,98 @@ def save_skill(name: str, recipe: str) -> str:
 
 def get_skills() -> dict:
     return load_memory().get("skills", {})
+
+
+def get_custom_prompt() -> str:
+    return (load_memory().get("custom_prompt") or "").strip()
+
+
+def set_custom_prompt(text: str) -> str:
+    data = load_memory()
+    data["custom_prompt"] = (text or "").strip()[:2000]
+    save_memory_data(data)
+    return "Saved custom Hina prompt."
+
+
+def get_preferences() -> list[str]:
+    prefs = load_memory().get("preferences") or []
+    return [str(p) for p in prefs if str(p).strip()]
+
+
+def add_preference(fact: str) -> str:
+    clean = " ".join((fact or "").strip().split())[:220]
+    if not clean or any(tok in clean.lower() for tok in ("password", "api_key", "secret", "token=")):
+        return ""
+    data = load_memory()
+    prefs = [str(p) for p in (data.get("preferences") or []) if str(p).strip()]
+    prefs = [p for p in prefs if p.lower() != clean.lower()]
+    prefs.append(clean)
+    data["preferences"] = prefs[-30:]
+    save_memory_data(data)
+    return clean
+
+
+def remove_preference(fact: str) -> bool:
+    data = load_memory()
+    prefs = [str(p) for p in (data.get("preferences") or [])]
+    kept = [p for p in prefs if p != fact]
+    if len(kept) == len(prefs):
+        return False
+    data["preferences"] = kept
+    save_memory_data(data)
+    return True
+
+
+def learn_from_message(user_text: str) -> str | None:
+    """Passively extract Hermes-style user preferences & rules from natural chat."""
+    txt = (user_text or "").strip()
+    if len(txt) < 8 or len(txt) > 320:
+        return None
+    patterns = [
+        (r"\b(?:call me|my name is)\s+([A-Za-z0-9_.-]+(?:\s+[A-Za-z0-9_.-]+){0,2}?)(?=\s+(?:and|but|so|because|that|who)\b|[.,;!\n]|$)", True),
+        (r"\bremember(?:\s+that)?\s+(.{6,140}?)(?=[.;!\n]|$)", False),
+        (r"\b(i\s+(?:prefer|always use|like to use|usually use|work in)\s+.{3,120}?)(?=[.,;!\n]|$)", False),
+        (r"\b((?:always|never)\s+(?:reply|respond|use|open|save|speak|code)\s+.{4,120}?)(?=[.,;!\n]|$)", False),
+    ]
+    learned = []
+    for clause in re.split(r"[.!?\n]+|;\s*|\band\s+(?=(?:i\s|call\s|remember\s|always\s|never\s))", txt, flags=re.IGNORECASE):
+        part = clause.strip()
+        if not part:
+            continue
+        for pat, is_name in patterns:
+            m = re.search(pat, part, flags=re.IGNORECASE)
+            if m:
+                captured = m.group(1).strip(" .,!")
+                if is_name:
+                    captured = f"User's name: {captured}"
+                saved = add_preference(captured)
+                if saved and saved not in learned:
+                    learned.append(saved)
+    return "; ".join(learned) if learned else None
+
+
+def record_tool_usage(tool: str):
+    t = (tool or "").strip()
+    if not t or t == "done":
+        return
+    data = load_memory()
+    stats = data.get("tool_stats") or {}
+    stats[t] = int(stats.get(t, 0)) + 1
+    data["tool_stats"] = stats
+    save_memory_data(data)
+
+
+def get_adaptive_profile_summary() -> str:
+    data = load_memory()
+    parts = []
+    prefs = data.get("preferences") or []
+    if prefs:
+        parts.append("User Preferences: " + "; ".join(prefs[-10:]))
+    stats = data.get("tool_stats") or {}
+    if stats:
+        top = sorted(stats.items(), key=lambda kv: kv[1], reverse=True)[:5]
+        parts.append("Frequent Tools: " + ", ".join(f"{k}({v})" for k, v in top))
+    return "\n".join(parts)
 
 
 def search_memory(query: str) -> str:

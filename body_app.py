@@ -67,7 +67,26 @@ UI_DIR = os.path.join(RESOURCE_DIR, "ui")
 UI_FILE = os.path.join(UI_DIR, "index.html")
 PET_FILE = os.path.join(UI_DIR, "pet.html")
 STORAGE_DIR = os.path.join(BASE_DIR, "data", "webview_profile")
-AVATAR_FILE = os.path.join(BASE_DIR, "data", "custom_avatar.vrm")
+AVATAR_FILE = os.path.join(BASE_DIR, "data", "custom_avatar.bin")
+AVATAR_EXT_FILE = os.path.join(BASE_DIR, "data", "custom_avatar.ext")
+LEGACY_VRM_FILE = os.path.join(BASE_DIR, "data", "custom_avatar.vrm")
+
+
+def get_custom_avatar_info() -> tuple[str, str]:
+    """Return (url_path, disk_path) for any user-loaded 3D character (.vrm/.glb/.gltf)."""
+    if os.path.isfile(AVATAR_FILE):
+        ext = ".vrm"
+        if os.path.isfile(AVATAR_EXT_FILE):
+            try:
+                raw_ext = open(AVATAR_EXT_FILE, "r", encoding="utf-8").read().strip().lower()
+                if raw_ext in (".vrm", ".glb", ".gltf"):
+                    ext = raw_ext
+            except Exception:
+                pass
+        return f"/avatar/current{ext}", AVATAR_FILE
+    if os.path.isfile(LEGACY_VRM_FILE):
+        return "/avatar/current.vrm", LEGACY_VRM_FILE
+    return "", ""
 
 ACTIVITY_BY_TOOL = {
     "run_powershell": "coding",
@@ -187,23 +206,54 @@ MODE_GUIDANCE = {
 }
 
 
+VALID_EMOTIONS = {"idle", "happy", "excited", "smug", "curious", "shy", "proud", "sleepy", "clumsy", "thinking", "working", "coding", "scanning", "mobile", "browser", "system"}
+
+
+def infer_emotion(text: str, default: str = "happy") -> str:
+    low = (text or "").lower()
+    if any(k in low for k in ("sorry", "oops", "error", "whoops", "couldn't", "failed")):
+        return "clumsy"
+    if any(k in low for k in ("hehe", "smirk", "easy", "of course", "piece of cake", "watch this")):
+        return "smug"
+    if any(k in low for k in ("yay", "awesome", "woohoo", "amazing", "ready!", "!")):
+        return "excited"
+    if any(k in low for k in ("blush", "baka", "thank", "sweet", "flattered")):
+        return "shy"
+    if any(k in low for k in ("proud", "finished", "complete", "nailed")):
+        return "proud"
+    if "?" in low or "hmm" in low or "let me check" in low:
+        return "curious"
+    if any(k in low for k in ("sleepy", "yawn", "tired", "nap")):
+        return "sleepy"
+    return default
+
+
 def build_brain_prompt(
     user_request: str,
     role: str = "single",
     mode_profile: str = "pilot",
     anime_companion: bool = True,
 ) -> str:
-    """Wrap a user command in the Brain-Body JSON protocol prompt."""
+    """Wrap a user command in the Brain-Body JSON protocol prompt with Hermes-style adaptive memory."""
     notes = {k: v for k, v in memory_store.get_notes().items() if not k.startswith("_")}
     skills = memory_store.get_skills()
-    mem_snippet = f"\nSaved User Memory: {json.dumps(notes)}" if notes else ""
+    adaptive = memory_store.get_adaptive_profile_summary()
+    custom_prompt = memory_store.get_custom_prompt()
+
+    mem_parts = []
+    if adaptive:
+        mem_parts.append(adaptive)
+    if notes:
+        mem_parts.append(f"Saved User Memory: {json.dumps(notes)}")
     if skills:
-        mem_snippet += f"\nLearned Skills: {json.dumps(list(skills.keys()))}"
+        mem_parts.append(f"Learned Skills: {json.dumps(list(skills.keys()))}")
+    mem_snippet = ("\n" + "\n".join(mem_parts)) if mem_parts else ""
+    custom_snippet = f"\nCustom User Instructions (follow strictly): {custom_prompt}" if custom_prompt else ""
 
     mode_line = MODE_GUIDANCE.get(mode_profile, MODE_GUIDANCE["pilot"])
     persona_line = (
-        " Speak in 'say' as Hina: a cute, upbeat, slightly clumsy anime desktop assistant "
-        "(short, expressive, endearing remarks like 'On it! Oops, almost dropped the folder—got it!' or 'Yay, finished!')."
+        " Speak in 'say' as Hina: an expressive, witty, charming anime companion who adapts to the user's style "
+        "and includes an appropriate 'emotion' (`happy`, `excited`, `smug`, `curious`, `shy`, `proud`, `sleepy`, `clumsy`)."
         if anime_companion
         else ""
     )
@@ -215,17 +265,17 @@ def build_brain_prompt(
             "In your final 'done' reply, set \"approved\": true ONLY if everything works cleanly, "
             "or \"approved\": false with exact bugs/improvements in \"say\"."
             if role == "reviewer"
-            else f"You are the BRAIN controlling my Windows PC (and Android via ADB) through a local Python BODY app. {mode_line}"
+            else f"You are the BRAIN controlling my Windows PC (and Android via ADB) through Hina. {mode_line}"
         )
     ) + persona_line
 
-    return f"""{role_line}
-When given a task, decide the next action the BODY should take and keep working step-by-step until complete.{mem_snippet}
-You MUST reply with a single JSON block in this exact format (and no extra JSON blocks):
+    return f"""{role_line}{custom_snippet}{mem_snippet}
+When given a task or message, decide the next action or reply cleanly. Even for simple greetings like "hi", reply with a single JSON block using `"tool": "done"` and your warm response in `"say"` (or normal conversational text).
 
 ```json
 {{
-  "tool": "run_powershell | open_app | open_url | quick_app | list_dir | search_files | search_in_files | read_file | write_file | undo_last_edit | recycle_path | organize_folder | download_file | system_stats | list_processes | kill_process | pc_power | set_brightness | windows_notify | git_tool | manage_window | media_control | screenshot | ocr_screen | click_element | bg_click_element | bg_type_element | mouse_click | type_text | hotkey | scroll | browser_tab | android_adb | clipboard_get | clipboard_set | clipboard_history | save_memory | save_routine | save_skill | search_memory | schedule_task | watch_folder | done",
+  "tool": "run_powershell | open_app | open_url | quick_app | list_dir | search_files | search_in_files | read_file | write_file | undo_last_edit | recycle_path | organize_folder | download_file | system_stats | list_processes | kill_process | pc_power | set_brightness | windows_notify | git_tool | manage_window | media_control | screenshot | ocr_screen | click_element | bg_click_element | bg_type_element | mouse_click | type_text | hotkey | scroll | browser_tab | android_adb | clipboard_get | clipboard_set | clipboard_history | save_memory | learn_preference | save_routine | save_skill | search_memory | schedule_task | watch_folder | done",
+  "emotion": "happy | excited | smug | curious | shy | proud | sleepy | clumsy",
   "args": {{
     "command": "PowerShell command or task prompt (for run_powershell, schedule_task, watch_folder)",
     "app_name": "chrome | vscode | notepad | explorer | terminal | calc | settings | taskmgr (for open_app)",
@@ -259,20 +309,20 @@ You MUST reply with a single JSON block in this exact format (and no extra JSON 
     "keys": ["ctrl", "c"],
     "amount": -300,
     "key": "Memory, routine, or skill name",
-    "value": "Memory value or learned skill recipe",
+    "value": "Memory value, learned user preference, or skill recipe",
     "delay_seconds": 60,
     "repeat_seconds": 0,
     "daily_time": "09:00"
   }},
   "approved": true,
-  "say": "Short, natural update for the BODY to speak out loud to me"
+  "say": "Short, natural Hina reply or progress update"
 }}
 ```
 
 Rules:
 - Only include the relevant key(s) inside "args" (and include "approved" when reviewing).
+- Use `learn_preference` whenever you discover a user preference, habit, name, favorite stack, or workflow rule so Hina adapts automatically over time.
 - Prefer `screenshot` (with `annotate_ui: true` and `share_with_gemini: true`) then `click_element` (by `[id]`) for accurate GUI clicking, or `mouse_click(x, y)` as fallback.
-- Use `android_adb` to inspect or control a connected Android phone (and share phone screenshots with `action: "screenshot"`).
 - After each BODY EXECUTION RESULT, keep going until the whole task is done, then reply with `"tool": "done"` and your final summary in `"say"`.
 
 My Request: {user_request}"""
@@ -338,7 +388,8 @@ class BodyController:
         self.tray_icon = None
         self.pet_window = None
         self.pet_visible: bool = False
-        self.avatar_version: int = int(os.path.getmtime(AVATAR_FILE)) if os.path.isfile(AVATAR_FILE) else 0
+        avatar_url, _ = get_custom_avatar_info()
+        self.avatar_version: int = 1 if avatar_url else 0
         self._idle_seq: int = 0
         self.builtin_brains = brain_webview.BuiltInBrainManager(self, extract_action_json)
 
@@ -643,11 +694,14 @@ class BodyController:
             profile = self.mode_profile
             anime = self.anime_companion
 
-        self.set_mascot_state("thinking", "thinking")
+        self.set_mascot_state("thinking", "curious")
+        learned = memory_store.learn_from_message(user_cmd)
         prompt = build_brain_prompt(user_cmd, role=role, mode_profile=profile, anime_companion=anime)
         pyperclip.copy(prompt)
         self.set_prompt(prompt, "Queued for Brain 1...", brain_id="brain-1")
         self.add_event("USER", user_cmd)
+        if learned:
+            self.add_event("LEARNED", f"Remembered preference: {learned}")
         if self.auto_popup:
             self.show_window()
         if not self.is_brain_connected("brain-1"):
@@ -739,12 +793,29 @@ class BodyController:
 
         threading.Thread(target=loop, daemon=True).start()
 
+    def handle_plain_reply(self, brain_id: str, provider_name: str, text: str):
+        """Show clean conversational AI replies without raw JSON warnings or stuck waiting state."""
+        clean = (text or "").strip()
+        if not clean:
+            return
+        emotion = infer_emotion(clean, default="happy")
+        with self.lock:
+            self.current_status = "Idle · Ready"
+        self.set_mascot_state(emotion, emotion, "chat", reset_after=6.0)
+        self.add_event("HINA", clean)
+        if len(clean) <= 240:
+            self.speak(clean)
+        if self.reply_to_telegram:
+            self.telegram.send_message(clean[:3500])
+            self.reply_to_telegram = False
+
     def handle_action(self, brain_id: str, action: dict):
         tool = action.get("tool", "").strip()
         args = action.get("args") or {}
-        say = action.get("say", "")
+        say = (action.get("say") or "").strip()
+        raw_emo = (action.get("emotion") or "").strip().lower()
+        emotion = raw_emo if raw_emo in VALID_EMOTIONS else infer_emotion(say, default="happy")
 
-        self.add_event(brain_id.upper(), json.dumps(action, indent=2))
         if say:
             self.speak(say)
 
@@ -753,14 +824,18 @@ class BodyController:
                 self._handle_dual_brain_handoff(brain_id, action)
                 return
             with self.lock:
-                self.current_status = "Done"
-            self.set_mascot_state("happy", "happy", "done", reset_after=6.0)
-            final_msg = say or "Task completed."
+                self.current_status = "Idle · Ready"
+            self.set_mascot_state(emotion, emotion, "done", reset_after=6.0)
+            final_msg = say or str(args.get("summary") or args.get("message") or "").strip() or "Task completed."
             self.add_event("DONE", final_msg)
             if self.reply_to_telegram:
-                self.telegram.send_message(f"Done: {final_msg}")
+                self.telegram.send_message(final_msg)
                 self.reply_to_telegram = False
             return
+
+        memory_store.record_tool_usage(tool)
+        action_note = say or f"Running {tool}..."
+        self.add_event("ACTION", action_note)
 
         if self.confirm:
             summary = f"[{brain_id}] Run tool '{tool}'?\n\n{json.dumps(args, indent=2)}"
@@ -770,13 +845,15 @@ class BodyController:
                     "BODY EXECUTION RESULT:\n"
                     "The user declined to run this action. Reply with 'tool': 'done' or propose a safer step."
                 )
-                self.set_prompt(result_prompt, "Declined — notifying Gemini...", brain_id=brain_id)
+                self.set_prompt(result_prompt, "Declined — notifying Brain...", brain_id=brain_id)
                 self.add_event("BLOCKED", "Action declined by user.")
                 return
 
         with self.lock:
-            self.current_status = f"[{brain_id}] Executing {tool}..."
-        self.set_mascot_state("working", ACTIVITY_BY_TOOL.get(tool, "coding"), tool)
+            self.current_status = f"[{brain_id}] Working: {tool}..."
+        act_kind = ACTIVITY_BY_TOOL.get(tool, "coding")
+        mood_val = raw_emo if raw_emo in VALID_EMOTIONS else "working"
+        self.set_mascot_state(mood_val, act_kind, tool)
 
         threading.Thread(
             target=self._execute_tool_thread, args=(brain_id, tool, args), daemon=True
@@ -1126,6 +1203,11 @@ class BodyController:
             if tool == "save_memory":
                 return memory_store.set_note(args.get("key", ""), args.get("value", "")), None, None
 
+            if tool == "learn_preference":
+                fact = args.get("value") or args.get("key") or args.get("content") or ""
+                saved = memory_store.add_preference(fact)
+                return (f"Learned user preference: {saved}" if saved else "Skipped empty/sensitive preference."), None, None
+
             if tool == "save_routine":
                 return memory_store.save_routine(args.get("key", ""), args.get("command", "")), None, None
 
@@ -1319,10 +1401,12 @@ def make_handler(ctrl: BodyController):
                 else:
                     self._send_json(404, {"ok": False, "error": "Vendor asset not found"})
                 return
-            if path == "/avatar/current.vrm":
-                if os.path.isfile(AVATAR_FILE):
-                    with open(AVATAR_FILE, "rb") as f:
-                        self._send_bytes("model/gltf-binary", f.read())
+            if path in ("/avatar/current.vrm", "/avatar/current.glb", "/avatar/current.gltf"):
+                _url, disk_path = get_custom_avatar_info()
+                if disk_path and os.path.isfile(disk_path):
+                    ctype = "model/gltf+json" if path.endswith(".gltf") else "model/gltf-binary"
+                    with open(disk_path, "rb") as f:
+                        self._send_bytes(ctype, f.read())
                 else:
                     self._send_json(404, {"ok": False, "error": "No custom avatar"})
                 return
@@ -1349,6 +1433,7 @@ def make_handler(ctrl: BodyController):
 
             if path == "/ui/state":
                 since = int(qs.get("since", ["0"])[0])
+                avatar_url, _avatar_disk = get_custom_avatar_info()
                 with ctrl.lock:
                     status = ctrl.current_status
                 self._send_json(200, {
@@ -1366,13 +1451,17 @@ def make_handler(ctrl: BodyController):
                     "mascot_activity": ctrl.mascot_activity,
                     "mascot_tool": ctrl.mascot_tool,
                     "desktop_pet": ctrl.pet_visible,
-                    "avatar_url": "/avatar/current.vrm" if os.path.isfile(AVATAR_FILE) else "",
+                    "avatar_url": avatar_url,
                     "avatar_version": ctrl.avatar_version,
                     "is_speaking": ctrl.is_speaking,
                     "anime_companion": ctrl.anime_companion,
                     "use_builtin_ai": ctrl.use_builtin_ai,
                     "builtin_b1": ctrl.builtin_brains.providers.get("brain-1", "gemini"),
                     "builtin_b2": ctrl.builtin_brains.providers.get("brain-2", "claude"),
+                    "builtin_b1_custom_url": ctrl.builtin_brains.custom_urls.get("brain-1", ""),
+                    "builtin_b2_custom_url": ctrl.builtin_brains.custom_urls.get("brain-2", ""),
+                    "custom_prompt": memory_store.get_custom_prompt(),
+                    "preferences_count": len(memory_store.get_preferences()),
                     "events": ctrl.get_events_since(since),
                 })
                 return
@@ -1416,6 +1505,16 @@ def make_handler(ctrl: BodyController):
 
             if path == "/ui/routines":
                 self._send_json(200, {"ok": True, "routines": memory_store.get_routines()})
+                return
+
+            if path == "/ui/preferences":
+                mem = memory_store.load_memory()
+                self._send_json(200, {
+                    "ok": True,
+                    "custom_prompt": mem.get("custom_prompt", ""),
+                    "preferences": mem.get("preferences", []),
+                    "tool_stats": mem.get("tool_stats", {}),
+                })
                 return
 
             if path == "/ui/history":
@@ -1601,13 +1700,19 @@ def make_handler(ctrl: BodyController):
                 act = data.get("action", "open")
                 bid = data.get("brain_id", "brain-1")
                 prov = data.get("provider")
+                custom_url = (data.get("custom_url") or "").strip()
+                if custom_url and not custom_url.startswith(("http://", "https://")):
+                    custom_url = "https://" + custom_url
                 if act == "open":
                     ctrl.use_builtin_ai = True
-                    ctrl.builtin_brains.open_brain(bid, prov)
+                    ctrl.builtin_brains.open_brain(bid, prov, custom_url=custom_url or None)
                 elif act == "open_chrome":
                     ctrl.use_builtin_ai = False
                     pkey = prov or ctrl.builtin_brains.providers.get(bid, "gemini")
-                    label, url = brain_webview.AI_URLS.get(pkey, ("Gemini", "https://gemini.google.com/app"))
+                    if pkey == "custom" and custom_url.startswith(("http://", "https://")):
+                        label, url = "Custom AI", custom_url
+                    else:
+                        label, url = brain_webview.AI_URLS.get(pkey, ("Gemini", "https://gemini.google.com/app"))
                     ext_dir = resolve_chrome_extension_dir()
                     try:
                         pyperclip.copy(ext_dir)
@@ -1650,24 +1755,70 @@ def make_handler(ctrl: BodyController):
                     self._send_json(403, {"ok": False, "error": "Localhost only"})
                     return
                 if data.get("action") == "reset":
-                    if os.path.isfile(AVATAR_FILE):
-                        os.remove(AVATAR_FILE)
+                    for fp in (AVATAR_FILE, AVATAR_EXT_FILE, LEGACY_VRM_FILE):
+                        if os.path.isfile(fp):
+                            os.remove(fp)
                     ctrl.avatar_version += 1
                     self._send_json(200, {"ok": True, "avatar_url": "", "avatar_version": ctrl.avatar_version})
                     return
                 b64 = (data.get("b64") or "").strip()
                 if not b64:
-                    self._send_json(400, {"ok": False, "error": "Missing VRM base64 data"})
+                    self._send_json(400, {"ok": False, "error": "Missing 3D avatar base64 data"})
                     return
-                raw_vrm = base64.b64decode(b64)
-                if len(raw_vrm) > 65 * 1024 * 1024:
-                    self._send_json(413, {"ok": False, "error": "VRM file exceeds 65MB"})
+                raw_avatar = base64.b64decode(b64)
+                if len(raw_avatar) > 65 * 1024 * 1024:
+                    self._send_json(413, {"ok": False, "error": "3D model file exceeds 65MB"})
+                    return
+                fname = (data.get("filename") or "").strip().lower()
+                raw_ext = (data.get("ext") or os.path.splitext(fname)[1] or ".vrm").strip().lower()
+                if not raw_ext.startswith("."):
+                    raw_ext = "." + raw_ext
+                if raw_ext not in (".vrm", ".glb", ".gltf"):
+                    self._send_json(400, {"ok": False, "error": "Supported 3D formats: .vrm, .glb, .gltf"})
                     return
                 os.makedirs(os.path.dirname(AVATAR_FILE), exist_ok=True)
                 with open(AVATAR_FILE, "wb") as f:
-                    f.write(raw_vrm)
+                    f.write(raw_avatar)
+                with open(AVATAR_EXT_FILE, "w", encoding="utf-8") as f:
+                    f.write(raw_ext)
+                if os.path.isfile(LEGACY_VRM_FILE):
+                    try:
+                        os.remove(LEGACY_VRM_FILE)
+                    except OSError:
+                        pass
                 ctrl.avatar_version += 1
-                self._send_json(200, {"ok": True, "avatar_url": "/avatar/current.vrm", "avatar_version": ctrl.avatar_version})
+                self._send_json(200, {
+                    "ok": True,
+                    "avatar_url": f"/avatar/current{raw_ext}",
+                    "avatar_version": ctrl.avatar_version,
+                    "ext": raw_ext,
+                })
+                return
+
+            if path == "/ui/preferences":
+                act = data.get("action", "")
+                if act == "add":
+                    fact = (data.get("fact") or "").strip()
+                    k = (data.get("key") or "").strip()
+                    v = (data.get("value") or "").strip()
+                    combined = fact or (f"{k}: {v}" if k and v else (v or k))
+                    if not combined:
+                        self._send_json(400, {"ok": False, "error": "Preference value is required."})
+                        return
+                    memory_store.add_preference(combined)
+                elif act == "remove":
+                    target = (data.get("fact") or data.get("key") or "").strip()
+                    if target:
+                        memory_store.remove_preference(target)
+                elif act == "set_custom_prompt":
+                    memory_store.set_custom_prompt(str(data.get("custom_prompt") or ""))
+                mem = memory_store.load_memory()
+                self._send_json(200, {
+                    "ok": True,
+                    "custom_prompt": mem.get("custom_prompt", ""),
+                    "preferences": mem.get("preferences", []),
+                    "tool_stats": mem.get("tool_stats", {}),
+                })
                 return
 
             if path == "/ui/settings":
@@ -1681,6 +1832,8 @@ def make_handler(ctrl: BodyController):
                 ctrl.wake_word_enabled = bool(data.get("wake_word", ctrl.wake_word_enabled))
                 if "anime_companion" in data:
                     ctrl.anime_companion = bool(data["anime_companion"])
+                if "custom_prompt" in data:
+                    memory_store.set_custom_prompt(str(data["custom_prompt"] or ""))
                 if data.get("mode_profile") in MODE_GUIDANCE:
                     ctrl.mode_profile = data["mode_profile"]
                 if self._is_local() and "startup_enabled" in data:
@@ -1707,9 +1860,15 @@ def make_handler(ctrl: BodyController):
                     if ctrl.cancelled:
                         self._send_json(200, {"ok": True, "ignored": "cancelled"})
                         return
-                action = data.get("action") or extract_action_json(data.get("text", ""))
+                raw_text = data.get("text", "")
+                action = data.get("action") or extract_action_json(raw_text)
                 if not action:
-                    self._send_json(400, {"ok": False, "error": "No valid action JSON found"})
+                    if isinstance(raw_text, str) and raw_text.strip():
+                        prov = data.get("provider") or ctrl.get_provider(brain_id)
+                        ctrl.handle_plain_reply(brain_id, prov, raw_text)
+                        self._send_json(200, {"ok": True, "received_tool": "plain_reply"})
+                        return
+                    self._send_json(400, {"ok": False, "error": "No valid action JSON or reply text found"})
                     return
                 ctrl.handle_action(brain_id, action)
                 self._send_json(200, {"ok": True, "received_tool": action.get("tool")})

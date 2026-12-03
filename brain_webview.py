@@ -11,6 +11,9 @@ AI_URLS = {
     "grok": ("Grok", "https://grok.com/"),
     "deepseek": ("DeepSeek", "https://chat.deepseek.com/"),
     "perplexity": ("Perplexity", "https://www.perplexity.ai/"),
+    "copilot": ("Copilot", "https://copilot.microsoft.com/"),
+    "mistral": ("Le Chat", "https://chat.mistral.ai/"),
+    "qwen": ("Qwen", "https://chat.qwen.ai/"),
 }
 
 JS_HELPER = r"""
@@ -63,12 +66,42 @@ window.__bodyAi = window.__bodyAi || (function() {
       sends: ['button[aria-label*="Submit"]', 'button[type="submit"]'],
       stops: ['button[aria-label*="Stop"]'],
       responses: [".prose", ".markdown"]
+    },
+    copilot: {
+      name: "Copilot",
+      match: (h) => h.includes("copilot.microsoft.com") || h.includes("copilot.com"),
+      inputs: ["textarea#userInput", "textarea", 'div[contenteditable="true"]'],
+      sends: ['button[aria-label*="Submit"]', 'button[data-testid="submit-button"]', 'button[type="submit"]'],
+      stops: ['button[aria-label*="Stop"]'],
+      responses: ['[data-content="ai-message"]', ".markdown", ".prose"]
+    },
+    mistral: {
+      name: "Le Chat",
+      match: (h) => h.includes("chat.mistral.ai"),
+      inputs: ["textarea", 'div[contenteditable="true"]'],
+      sends: ['button[type="submit"]', 'button[aria-label*="Send"]'],
+      stops: ['button[aria-label*="Stop"]'],
+      responses: [".prose", ".markdown", '[data-message-author-role="assistant"]']
+    },
+    qwen: {
+      name: "Qwen",
+      match: (h) => h.includes("chat.qwen.ai"),
+      inputs: ["textarea", 'div[contenteditable="true"]'],
+      sends: ['button[type="submit"]', 'button[aria-label*="Send"]'],
+      stops: ['button[aria-label*="Stop"]'],
+      responses: [".markdown-body", ".prose", ".markdown"]
     }
   };
   function getProvider() {
     const h = location.hostname.toLowerCase();
     for (const cfg of Object.values(PROVIDERS)) { if (cfg.match(h)) return cfg; }
-    return { name: h, inputs: ['div[contenteditable="true"]', "textarea"], sends: ['button[aria-label*="Send"]', 'button[type="submit"]'], stops: ['button[aria-label*="Stop"]'], responses: [".markdown", ".prose"] };
+    return {
+      name: h,
+      inputs: ['div[contenteditable="true"]', "textarea", '[role="textbox"]'],
+      sends: ['button[aria-label*="Send" i]', 'button[aria-label*="Submit" i]', 'button[type="submit"]'],
+      stops: ['button[aria-label*="Stop" i]'],
+      responses: [".markdown", ".prose", '[data-message-author-role="assistant"]', '[class*="assistant"]', "article"]
+    };
   }
   function qFirst(sels) {
     for (const s of sels) { const e = document.querySelector(s); if (e) return e; }
@@ -80,7 +113,7 @@ window.__bodyAi = window.__bodyAi || (function() {
   }
   function isAuthUrl() {
     const u = (location.hostname + location.pathname).toLowerCase();
-    return /accounts\.google\.|auth\.openai\.|login\.microsoftonline\.|appleid\.apple\.|\/auth\/|\/login|\/signin|oauth/.test(u);
+    return /accounts\.google\.|auth\.openai\.|login\.microsoftonline\.|appleid\.apple\.|\/auth\/|\/login|\/sign_?in|oauth/.test(u);
   }
   return {
     state() {
@@ -146,6 +179,7 @@ class BuiltInBrainManager:
         self.extract_json = extract_json_fn
         self.windows: dict[str, object] = {}
         self.providers: dict[str, str] = {"brain-1": "gemini", "brain-2": "claude"}
+        self.custom_urls: dict[str, str] = {}
         self.visible: dict[str, bool] = {"brain-1": False, "brain-2": False}
         self.ready_flags: dict[str, bool] = {"brain-1": False, "brain-2": False}
         self.waiting: dict[str, dict] = {}
@@ -217,13 +251,20 @@ class BuiltInBrainManager:
     def is_ready(self, brain_id: str) -> bool:
         return bool(self.ready_flags.get(brain_id))
 
-    def open_brain(self, brain_id: str = "brain-1", provider_key: str | None = None):
+    def open_brain(self, brain_id: str = "brain-1", provider_key: str | None = None, custom_url: str | None = None):
         win = self.windows.get(brain_id)
         if not win:
             return
         self.clear_waiting(brain_id)
         self._warned_secure_err.discard(brain_id)
-        if provider_key and provider_key in AI_URLS:
+        if provider_key == "custom":
+            url = (custom_url or self.custom_urls.get(brain_id) or "").strip()
+            if url.startswith(("http://", "https://")):
+                self.providers[brain_id] = "custom"
+                self.custom_urls[brain_id] = url
+                win.set_title(f"HINA · {brain_id.upper()} (Custom AI)")
+                win.load_url(url)
+        elif provider_key and provider_key in AI_URLS:
             self.providers[brain_id] = provider_key
             label, url = AI_URLS[provider_key]
             win.set_title(f"HINA · {brain_id.upper()} ({label})")
@@ -308,10 +349,7 @@ class BuiltInBrainManager:
                                 if action:
                                     self.ctrl.handle_action(bid, action)
                                 else:
-                                    self.ctrl.add_event(
-                                        bid.upper(),
-                                        f"{prov_name} replied without JSON block:\n{cur_text[:500]}",
-                                    )
+                                    self.ctrl.handle_plain_reply(bid, prov_name, cur_text)
                             continue
                         if (now - w.get("last_progress", now)) > 90:
                             self.waiting.pop(bid, None)

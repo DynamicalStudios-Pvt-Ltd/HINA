@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.2.1 — Clean Chat Replies, Adaptive Hermes Memory, Any-Chatbot Support & `.glb`/`.gltf` Characters
+
+- **Clean Conversational Replies (`HINA` / `DONE`):** Replaced raw JSON cards and `"replied without JSON block"` warnings with natural conversational replies; non-JSON responses in both built-in AI windows and Chrome Extension now reset status cleanly to `Idle · Ready` and trigger animated `chat` reactions.
+- **Any-Brain & Any-Chatbot Connector:** Added **Copilot** (`copilot.com` / `copilot.microsoft.com`), **Le Chat (Mistral)**, **Qwen**, and a **Custom Chatbot URL** option in **AI App** (`Built-in WebView` + Chrome Bridge), plus fixed `/sign_in` detection for **DeepSeek** (`isAuthUrl` regex `/sign_?in`).
+- **Hermes-Style Preference Learning & Custom Prompt:** Hina passively learns preferences from natural chat (`learn_from_message`), tracks frequent tool stats (`tool_stats`), supports explicit management via `Settings` (`/ui/preferences`) and `learn_preference`, and injects user-defined persona rules (`custom_prompt` with one-click presets).
+- **Richer 3D Emotions & `.vrm`/`.glb`/`.gltf` Preservation:** Added `smug`, `excited`, `curious`, `shy`, `proud`, and `sleepy` 3D facial expressions & body poses (`ui/hina3d.js`), unified avatar loading (`loadAvatar`) preserving user-uploaded `.vrm`, `.glb`, and `.gltf` meshes/materials/embedded animations as-is, and refined responsive top-bar layout for `980px` desktop windows.
+
 ## v1.2.0 — Interactive 3D Living & Working Hina (`Three.js` + `.vrm`)
 
 - **Interactive 3D Anime Companion (`ui/hina3d.js`):** Replaced the flat 2D sprite with an articulated cel-shaded 3D anime **Hina** featuring twin buns, ribbons, headset, dynamic anime eye/mouth expressions, cursor tracking, blinking, and TTS lip-sync.

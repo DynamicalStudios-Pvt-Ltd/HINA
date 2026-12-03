@@ -115,6 +115,17 @@
       padding: 4px 8px;
       border-radius: 999px;
       white-space: nowrap;
+      max-width: 138px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    @media (max-width: 1080px) {
+      .tag-pill { display: none; }
+      header { padding: 0 10px; gap: 6px; }
+      .header-right { gap: 3px; }
+      .icon-btn { padding: 4px 7px; font-size: 11px; }
+      .brain-pill { padding: 4px 7px; max-width: 118px; }
     }
 
     .brain-pill.online {
@@ -670,7 +681,7 @@
         <button class="icon-btn hide-mini" onclick="openModal('routinesModal'); loadRoutines()">Routines</button>
         <button class="icon-btn hide-mini" onclick="undoLastEdit()" title="Undo last AI file edit">Undo</button>
         <button class="icon-btn hide-mini" onclick="openModal('historyModal'); loadHistory()">History</button>
-        <button class="icon-btn hide-mini" onclick="openModal('settingsModal')">Settings</button>
+        <button class="icon-btn hide-mini" onclick="openModal('settingsModal'); loadPreferences()">Settings</button>
         <button class="icon-btn hide-desktop" onclick="hideWindow()" title="Alt+Space">Hide</button>
       </div>
     </header>
@@ -709,7 +720,10 @@
         <div class="hina-quickbar" onpointerdown="event.stopPropagation()">
           <button class="hina-qbtn" onclick="hinaDo('walk')">Walk</button>
           <button class="hina-qbtn" onclick="hinaDo('sit')">Sit</button>
-          <button class="hina-qbtn" onclick="hinaDo('vibe')">Vibe</button>
+          <button class="hina-qbtn" onclick="hinaDo('smug')">Smug</button>
+          <button class="hina-qbtn" onclick="hinaDo('excited')">Excited</button>
+          <button class="hina-qbtn" onclick="hinaDo('shy')">Shy</button>
+          <button class="hina-qbtn" onclick="hinaDo('sleepy')">Sleepy</button>
           <button class="hina-qbtn hide-desktop" onclick="toggleDesktopPet()">Desktop Pet</button>
         </div>
       </div>
@@ -845,13 +859,41 @@
         </div>
         <div class="setting-row hide-desktop">
           <div>
-            <strong>Custom 3D Anime Avatar (.vrm)</strong>
-            <div style="color:var(--muted);font-size:12px;">Load any VRoid / anime `.vrm` model or use built-in Hina</div>
+            <strong>Custom 3D Character (.vrm, .glb, .gltf)</strong>
+            <div style="color:var(--muted);font-size:12px;">Keep your uploaded 3D character model as-is with original rig/textures</div>
           </div>
           <div style="display:flex;gap:6px;">
-            <input id="vrmFileInput" type="file" accept=".vrm" style="display:none;" onchange="uploadVrmAvatar(this.files[0])" />
-            <button class="icon-btn" onclick="document.getElementById('vrmFileInput').click()">Load .VRM</button>
+            <input id="vrmFileInput" type="file" accept=".vrm,.glb,.gltf" style="display:none;" onchange="uploadVrmAvatar(this.files[0])" />
+            <button class="icon-btn" onclick="document.getElementById('vrmFileInput').click()">Load 3D</button>
             <button class="icon-btn" onclick="resetVrmAvatar()">Reset</button>
+          </div>
+        </div>
+        <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <div>
+              <strong>Custom Hina Prompt (Persona &amp; Rules)</strong>
+              <div style="color:var(--muted);font-size:12px;">Always injected into every AI Brain turn</div>
+            </div>
+            <button class="icon-btn" onclick="saveCustomPrompt()">Save Prompt</button>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="chip" onclick="applyPromptPreset('playful')">Anime Partner</button>
+            <button class="chip" onclick="applyPromptPreset('concise')">Ultra Concise</button>
+            <button class="chip" onclick="applyPromptPreset('coder')">Senior Dev</button>
+            <button class="chip" onclick="applyPromptPreset('bestie')">Witty Bestie</button>
+          </div>
+          <textarea id="customPromptInput" class="field-input" rows="3" placeholder="e.g. Call me Dynamic, keep replies crisp and warm, prefer Python cleanly..."></textarea>
+        </div>
+        <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:8px;">
+          <div>
+            <strong>Learned Preferences (Hermes Adaptive Memory)</strong>
+            <div style="color:var(--muted);font-size:12px;">Hina learns automatically as you chat (or add rules manually)</div>
+          </div>
+          <div id="prefsList" style="display:flex;flex-direction:column;gap:6px;max-height:140px;overflow-y:auto;"></div>
+          <div style="display:flex;gap:6px;">
+            <input id="prefKeyInput" class="field-input" placeholder="Key (e.g. editor)" style="flex:1;" />
+            <input id="prefValInput" class="field-input" placeholder="Value (e.g. VS Code)" style="flex:2;" />
+            <button class="icon-btn" onclick="addPreference()">Add</button>
           </div>
         </div>
         <div class="setting-row">
@@ -952,33 +994,47 @@
           </div>
           <input id="builtinChk" type="checkbox" checked onchange="toggleBuiltinMode()" />
         </div>
-        <div class="setting-row">
-          <div><strong>Brain 1 (Primary / Builder)</strong></div>
-          <div style="display:flex;gap:6px;">
-            <select id="b1ProviderSel" class="field-input">
-              <option value="gemini">Gemini</option>
-              <option value="chatgpt">ChatGPT</option>
-              <option value="claude">Claude</option>
-              <option value="grok">Grok</option>
-              <option value="deepseek">DeepSeek</option>
-              <option value="perplexity">Perplexity</option>
-            </select>
-            <button class="icon-btn" onclick="openBuiltinBrain('brain-1')">Open / Sign In</button>
+        <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <div><strong>Brain 1 (Primary / Builder)</strong></div>
+            <div style="display:flex;gap:6px;">
+              <select id="b1ProviderSel" class="field-input" onchange="onProviderSelectChange('brain-1')">
+                <option value="gemini">Gemini</option>
+                <option value="chatgpt">ChatGPT</option>
+                <option value="claude">Claude</option>
+                <option value="grok">Grok</option>
+                <option value="deepseek">DeepSeek</option>
+                <option value="perplexity">Perplexity</option>
+                <option value="copilot">Copilot</option>
+                <option value="mistral">Le Chat</option>
+                <option value="qwen">Qwen</option>
+                <option value="custom">Custom Chatbot URL...</option>
+              </select>
+              <button class="icon-btn" onclick="openBuiltinBrain('brain-1')">Open / Sign In</button>
+            </div>
           </div>
+          <input id="b1CustomUrl" class="field-input" placeholder="https://poe.com/ or any web chatbot URL" style="display:none;" />
         </div>
-        <div class="setting-row">
-          <div><strong>Brain 2 (Reviewer / Collaborator)</strong></div>
-          <div style="display:flex;gap:6px;">
-            <select id="b2ProviderSel" class="field-input">
-              <option value="claude">Claude</option>
-              <option value="chatgpt">ChatGPT</option>
-              <option value="grok">Grok</option>
-              <option value="gemini">Gemini</option>
-              <option value="deepseek">DeepSeek</option>
-              <option value="perplexity">Perplexity</option>
-            </select>
-            <button class="icon-btn" onclick="openBuiltinBrain('brain-2')">Open / Sign In</button>
+        <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <div><strong>Brain 2 (Reviewer / Collaborator)</strong></div>
+            <div style="display:flex;gap:6px;">
+              <select id="b2ProviderSel" class="field-input" onchange="onProviderSelectChange('brain-2')">
+                <option value="claude">Claude</option>
+                <option value="chatgpt">ChatGPT</option>
+                <option value="grok">Grok</option>
+                <option value="gemini">Gemini</option>
+                <option value="deepseek">DeepSeek</option>
+                <option value="perplexity">Perplexity</option>
+                <option value="copilot">Copilot</option>
+                <option value="mistral">Le Chat</option>
+                <option value="qwen">Qwen</option>
+                <option value="custom">Custom Chatbot URL...</option>
+              </select>
+              <button class="icon-btn" onclick="openBuiltinBrain('brain-2')">Open / Sign In</button>
+            </div>
           </div>
+          <input id="b2CustomUrl" class="field-input" placeholder="https://huggingface.co/chat/ or any web chatbot URL" style="display:none;" />
         </div>
         <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:8px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
@@ -1107,18 +1163,18 @@
         div.textContent = ev.message;
       } else {
         let extraCls = "card";
-        if (tag === "DONE") extraCls += " done";
-        else if (tag === "STEER" || tag === "HANDOFF") extraCls += " steer";
+        if (tag === "DONE" || tag === "HINA") extraCls += " done";
+        else if (tag === "STEER" || tag === "HANDOFF" || tag === "LEARNED") extraCls += " steer";
         else if (tag.includes("ERROR") || tag === "BLOCKED") extraCls += " error";
 
         const badgeCls = tag === "BRAIN-2" ? "badge b2" : "badge";
         div.className = `msg ${extraCls}`;
 
         let bodyHtml = `<div class="msg-head"><span class="${badgeCls}">${escapeHtml(tag)}</span><span>${escapeHtml(ev.ts || "")}</span></div>`;
-        if (ev.message && ev.message.length > 260 && (tag === "RESULT" || tag.startsWith("BRAIN"))) {
+        if (ev.message && ev.message.length > 320 && tag === "RESULT") {
           bodyHtml += `<div class="msg-body">${escapeHtml(ev.message.slice(0, 180) + "...")}</div>`;
           bodyHtml += `<details><summary>View full output</summary><div class="msg-code">${escapeHtml(ev.message)}</div></details>`;
-        } else if (tag === "RESULT" || tag.startsWith("BRAIN")) {
+        } else if (tag === "RESULT") {
           bodyHtml += `<div class="msg-code">${escapeHtml(ev.message)}</div>`;
         } else {
           bodyHtml += `<div class="msg-body">${escapeHtml(ev.message)}</div>`;
@@ -1214,10 +1270,82 @@
         wake_word: document.getElementById("wakeWordChk").checked,
         startup_enabled: document.getElementById("startupChk").checked,
         mode_profile: document.getElementById("modeSelect").value,
+        custom_prompt: document.getElementById("customPromptInput") ? document.getElementById("customPromptInput").value : "",
         mini_hud: miniHud,
         on_top: pinTop,
         remote_enabled: document.getElementById("remoteChk").checked
       });
+    }
+
+    const PROMPT_PRESETS = {
+      playful: "Talk like a bright, caring anime co-pilot companion. Keep answers warm, crisp, and helpful without rambling.",
+      concise: "Always reply concisely in 1-2 sentences unless code details are needed. Execute actions cleanly with minimal chatter.",
+      coder: "Act as a senior pragmatic software engineer. Check files before editing and verify with runnable checks.",
+      bestie: "Be playful, slightly teasing when things get funny, and super supportive while helping on PC."
+    };
+
+    function applyPromptPreset(key) {
+      const box = document.getElementById("customPromptInput");
+      if (!box || !PROMPT_PRESETS[key]) return;
+      box.value = PROMPT_PRESETS[key];
+      saveCustomPrompt();
+    }
+
+    async function saveCustomPrompt() {
+      const box = document.getElementById("customPromptInput");
+      if (!box) return;
+      await api("/ui/preferences", "POST", { action: "set_custom_prompt", custom_prompt: box.value });
+      hinaOverrideUntil = Date.now() + 2600;
+      setHinaVisual("proud", true, "Got it! Updated my persona prompt~", "proud");
+    }
+
+    function renderPreferences(data) {
+      const box = document.getElementById("customPromptInput");
+      if (box && typeof data.custom_prompt === "string" && document.activeElement !== box) {
+        box.value = data.custom_prompt;
+      }
+      const list = document.getElementById("prefsList");
+      if (!list) return;
+      list.innerHTML = "";
+      const rawPrefs = data.preferences || [];
+      const items = Array.isArray(rawPrefs)
+        ? rawPrefs
+        : Object.entries(rawPrefs).map(([k, v]) => `${k}: ${typeof v === "object" && v ? v.value : v}`);
+      if (!items.length) {
+        list.innerHTML = `<div style="color:var(--muted);font-size:12px;">No learned preferences yet—tell Hina what you like or add one below!</div>`;
+        return;
+      }
+      for (const fact of items) {
+        const row = document.createElement("div");
+        row.className = "routine-item";
+        row.innerHTML = `<div style="color:var(--text);font-size:12.5px;">${escapeHtml(fact)}</div>`;
+        const del = document.createElement("button");
+        del.className = "icon-btn";
+        del.textContent = "×";
+        del.onclick = () => removePreference(fact);
+        row.appendChild(del);
+        list.appendChild(row);
+      }
+    }
+
+    async function loadPreferences() {
+      const data = await api("/ui/preferences");
+      renderPreferences(data);
+    }
+
+    async function addPreference() {
+      const k = document.getElementById("prefKeyInput").value.trim();
+      const v = document.getElementById("prefValInput").value.trim();
+      if (!k && !v) return;
+      document.getElementById("prefKeyInput").value = "";
+      document.getElementById("prefValInput").value = "";
+      const data = await api("/ui/preferences", "POST", { action: "add", key: k, value: v });
+      renderPreferences(data);
+    }
+
+    async function removePreference(fact) {
+      const data = await api("/ui/preferences", "POST", { action: "remove", fact });
+      renderPreferences(data);
     }
 
     let liveTimer = null;
@@ -1432,14 +1560,28 @@
     }
 
     function hinaDo(kind) {
-      if (window.hina3d) window.hina3d.triggerBehavior(kind);
+      const poseActs = ["walk", "sit", "vibe"];
+      const emotionActs = ["smug", "excited", "curious", "shy", "proud", "sleepy", "happy", "clumsy"];
+      if (window.hina3d) {
+        if (poseActs.includes(kind)) {
+          window.hina3d.triggerBehavior(kind);
+        } else if (emotionActs.includes(kind)) {
+          window.hina3d.setState({ mood: kind, activity: kind, speaking: false });
+        }
+      }
       const msgs = {
         walk: "Stretching my legs around here~",
         sit: "Sitting right on the edge~",
-        vibe: "Listening to beats while we work!"
+        vibe: "Listening to beats while we work!",
+        smug: "Heh, effortless~ Leave it to me!",
+        excited: "Ooh yay!! Let's build something awesome!",
+        shy: "W-what is it? Don't stare so closely~",
+        sleepy: "Mmm... *yawn*... still awake for you~",
+        curious: "Hmm? What are we exploring next?",
+        proud: "Nailed it!! Pretty impressive, right?"
       };
       if (msgs[kind]) {
-        hinaOverrideUntil = Date.now() + 2500;
+        hinaOverrideUntil = Date.now() + 3400;
         const bEl = document.getElementById("hinaBubble");
         bEl.textContent = msgs[kind];
         bEl.classList.add("show");
@@ -1464,25 +1606,51 @@
         bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
       }
       const b64 = btoa(bin);
-      await api("/ui/avatar", "POST", { b64 });
-      document.getElementById("hinaBubble").textContent = `Loaded custom avatar: ${file.name}!`;
+      const extMatch = (file.name || "").toLowerCase().match(/\.(vrm|glb|gltf)$/);
+      const ext = extMatch ? `.${extMatch[1]}` : ".vrm";
+      const res = await api("/ui/avatar", "POST", { b64, filename: file.name || `avatar${ext}`, ext });
+      const bEl = document.getElementById("hinaBubble");
+      hinaOverrideUntil = Date.now() + 3500;
+      if (res && res.ok) {
+        bEl.textContent = `Loaded 3D character as-is: ${file.name}!`;
+        if (window.hina3d) {
+          window.hina3d.setState({
+            mood: window.hina3d.mood || "happy",
+            activity: window.hina3d.activity || "idle",
+            avatarUrl: res.avatar_url || "",
+            avatarVersion: res.avatar_version || 0,
+          });
+        }
+      } else {
+        bEl.textContent = (res && res.error) || "Could not load 3D character file.";
+      }
+      bEl.classList.add("show");
     }
 
     async function resetVrmAvatar() {
-      await api("/ui/avatar", "POST", { action: "reset" });
+      const res = await api("/ui/avatar", "POST", { action: "reset" });
+      if (window.hina3d && res) {
+        window.hina3d.setState({
+          mood: window.hina3d.mood || "happy",
+          activity: window.hina3d.activity || "idle",
+          avatarUrl: "",
+          avatarVersion: res.avatar_version || 0,
+        });
+      }
       document.getElementById("hinaBubble").textContent = "Back to classic 3D Hina!";
     }
 
-    function setHinaVisual(mood, speaking, bubbleText = null, activity = null, avatarUrl = "", avatarVersion = 0) {
+    function setHinaVisual(mood, speaking, bubbleText = null, activity = null, avatarUrl = undefined, avatarVersion = undefined) {
       if (window.hina3d) {
-        window.hina3d.setState({
+        const patch = {
           mood: mood || "idle",
           activity: activity || mood || "idle",
           speaking: Boolean(speaking),
           enabled: hinaVisible,
-          avatarUrl,
-          avatarVersion,
-        });
+        };
+        if (avatarUrl !== undefined) patch.avatarUrl = avatarUrl;
+        if (avatarVersion !== undefined) patch.avatarVersion = avatarVersion;
+        window.hina3d.setState(patch);
       }
       if (bubbleText) {
         const bEl = document.getElementById("hinaBubble");
@@ -1493,10 +1661,19 @@
       }
     }
 
+    function onProviderSelectChange(brainId) {
+      const selId = brainId === "brain-2" ? "b2ProviderSel" : "b1ProviderSel";
+      const urlId = brainId === "brain-2" ? "b2CustomUrl" : "b1CustomUrl";
+      const isCustom = document.getElementById(selId).value === "custom";
+      document.getElementById(urlId).style.display = isCustom ? "block" : "none";
+    }
+
     async function openBuiltinBrain(brainId) {
       const sel = brainId === "brain-2" ? "b2ProviderSel" : "b1ProviderSel";
+      const urlId = brainId === "brain-2" ? "b2CustomUrl" : "b1CustomUrl";
       const provider = document.getElementById(sel).value;
-      await api("/ui/ai_window", "POST", { action: "open", brain_id: brainId, provider });
+      const custom_url = provider === "custom" ? document.getElementById(urlId).value.trim() : "";
+      await api("/ui/ai_window", "POST", { action: "open", brain_id: brainId, provider, custom_url });
       closeModal("aiAppModal");
     }
 
@@ -1507,7 +1684,8 @@
 
     async function openInChromeBridge() {
       const provider = document.getElementById("b1ProviderSel").value;
-      const res = await api("/ui/ai_window", "POST", { action: "open_chrome", brain_id: "brain-1", provider });
+      const custom_url = provider === "custom" ? document.getElementById("b1CustomUrl").value.trim() : "";
+      const res = await api("/ui/ai_window", "POST", { action: "open_chrome", brain_id: "brain-1", provider, custom_url });
       document.getElementById("builtinChk").checked = false;
       const info = document.getElementById("chromeBridgeInfo");
       const extPath = (res && res.extension_path) || "chrome_extension";
@@ -1534,6 +1712,13 @@
       browser: "Managing browser & apps~",
       system: "Inspecting system telemetry~",
       thinking: "Thinking up the next move...",
+      chat: "Replying right back~",
+      smug: "Heh, easy~!",
+      excited: "Ooh, let's gooo~!",
+      curious: "Hmm, let's see~",
+      shy: "U-um, right beside you~",
+      proud: "Look at that clean result~",
+      sleepy: "Mmm... keeping watch...",
     };
 
     setInterval(async () => {
@@ -1549,11 +1734,33 @@
           document.getElementById("animeChk").checked = Boolean(res.anime_companion);
           const petChk = document.getElementById("desktopPetChk");
           if (petChk) petChk.checked = Boolean(res.desktop_pet);
+          const cpBox = document.getElementById("customPromptInput");
+          if (cpBox && typeof res.custom_prompt === "string" && document.activeElement !== cpBox) {
+            cpBox.value = res.custom_prompt;
+          }
         }
         if (!document.getElementById("aiAppModal").classList.contains("open")) {
           document.getElementById("builtinChk").checked = Boolean(res.use_builtin_ai);
-          if (res.builtin_b1) document.getElementById("b1ProviderSel").value = res.builtin_b1;
-          if (res.builtin_b2) document.getElementById("b2ProviderSel").value = res.builtin_b2;
+          if (res.builtin_b1) {
+            document.getElementById("b1ProviderSel").value = res.builtin_b1;
+            onProviderSelectChange("brain-1");
+          }
+          if (res.builtin_b2) {
+            document.getElementById("b2ProviderSel").value = res.builtin_b2;
+            onProviderSelectChange("brain-2");
+          }
+          if (res.builtin_b1_custom_url) document.getElementById("b1CustomUrl").value = res.builtin_b1_custom_url;
+          if (res.builtin_b2_custom_url) document.getElementById("b2CustomUrl").value = res.builtin_b2_custom_url;
+        }
+        if (window.hina3d && typeof res.avatar_version === "number" && res.avatar_version !== window.hina3d.vrmVersion) {
+          window.hina3d.setState({
+            mood: res.mascot_mood || window.hina3d.mood || "idle",
+            activity: res.mascot_activity || window.hina3d.activity || "idle",
+            speaking: Boolean(res.is_speaking),
+            enabled: hinaVisible,
+            avatarUrl: res.avatar_url || "",
+            avatarVersion: res.avatar_version,
+          });
         }
         if (Date.now() > hinaOverrideUntil) {
           const act = res.mascot_activity || "idle";
@@ -1571,12 +1778,16 @@
           lastEventId = Math.max(lastEventId, ev.id);
           appendEventCard(ev);
           const t = (ev.tag || "").toUpperCase();
-          if (t === "DONE") {
+          if (t === "DONE" || t === "HINA") {
+            const mood = (res.mascot_mood && res.mascot_mood !== "idle") ? res.mascot_mood : "happy";
             hinaOverrideUntil = Date.now() + 5000;
-            setHinaVisual("happy", Boolean(res.is_speaking), (ev.message || "All done!").slice(0, 95), "happy");
+            setHinaVisual(mood, Boolean(res.is_speaking), (ev.message || "All done!").slice(0, 95), mood);
           } else if (t.includes("ERROR") || t === "BLOCKED" || t === "UNDO") {
             hinaOverrideUntil = Date.now() + 4500;
             setHinaVisual("clumsy", Boolean(res.is_speaking), "Whoopsie! Let me fix that~", "clumsy");
+          } else if (t === "LEARNED") {
+            hinaOverrideUntil = Date.now() + 3600;
+            setHinaVisual("curious", Boolean(res.is_speaking), (ev.message || "Remembered!").slice(0, 90), "curious");
           } else if (t === "USER" || t === "USER+SCREEN") {
             setHinaVisual("thinking", false, "Ooh, on it! Sending to your AI Brain~", "thinking");
           }

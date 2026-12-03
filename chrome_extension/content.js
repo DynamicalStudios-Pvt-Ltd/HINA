@@ -7,7 +7,7 @@
 
   function isAuthUrl() {
     const u = (location.hostname + location.pathname).toLowerCase();
-    return /accounts\.google\.|auth\.openai\.|login\.microsoftonline\.|appleid\.apple\.|\/auth\/|\/login|\/signin|oauth/.test(u);
+    return /accounts\.google\.|auth\.openai\.|login\.microsoftonline\.|appleid\.apple\.|\/auth\/|\/login|\/sign_?in|oauth/.test(u);
   }
 
   const PROVIDERS = {
@@ -58,6 +58,30 @@
       sends: ['button[aria-label*="Submit"]', 'button[type="submit"]'],
       stops: ['button[aria-label*="Stop"]'],
       responses: [".prose", ".markdown"]
+    },
+    copilot: {
+      name: "Copilot",
+      match: (h) => h.includes("copilot.microsoft.com") || h.includes("copilot.com"),
+      inputs: ["textarea#userInput", "textarea", 'div[contenteditable="true"]'],
+      sends: ['button[aria-label*="Submit"]', 'button[data-testid="submit-button"]', 'button[type="submit"]'],
+      stops: ['button[aria-label*="Stop"]'],
+      responses: ['[data-content="ai-message"]', ".markdown", ".prose"]
+    },
+    mistral: {
+      name: "Le Chat",
+      match: (h) => h.includes("chat.mistral.ai"),
+      inputs: ["textarea", 'div[contenteditable="true"]'],
+      sends: ['button[type="submit"]', 'button[aria-label*="Send"]'],
+      stops: ['button[aria-label*="Stop"]'],
+      responses: [".prose", ".markdown", '[data-message-author-role="assistant"]']
+    },
+    qwen: {
+      name: "Qwen",
+      match: (h) => h.includes("chat.qwen.ai"),
+      inputs: ["textarea", 'div[contenteditable="true"]'],
+      sends: ['button[type="submit"]', 'button[aria-label*="Send"]'],
+      stops: ['button[aria-label*="Stop"]'],
+      responses: [".markdown-body", ".prose", ".markdown"]
     }
   };
 
@@ -68,10 +92,10 @@
     }
     return {
       name: h,
-      inputs: ['div[contenteditable="true"]', "textarea"],
-      sends: ['button[aria-label*="Send"]', 'button[type="submit"]'],
-      stops: ['button[aria-label*="Stop"]'],
-      responses: [".markdown", ".prose", "article"]
+      inputs: ['div[contenteditable="true"]', "textarea", '[role="textbox"]'],
+      sends: ['button[aria-label*="Send" i]', 'button[aria-label*="Submit" i]', 'button[type="submit"]'],
+      stops: ['button[aria-label*="Stop" i]'],
+      responses: [".markdown", ".prose", '[data-message-author-role="assistant"]', '[class*="assistant"]', "article"]
     };
   }
 

@@ -10,7 +10,13 @@ const AI_HOSTS = [
   "grok.com",
   "x.com",
   "deepseek.com",
-  "perplexity.ai"
+  "perplexity.ai",
+  "copilot.microsoft.com",
+  "copilot.com",
+  "chat.mistral.ai",
+  "chat.qwen.ai",
+  "poe.com",
+  "meta.ai"
 ];
 
 chrome.storage.local.get(["brain_id"], (res) => {
