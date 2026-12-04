@@ -74,7 +74,7 @@ BASE_DIR = (
 UI_DIR = os.path.join(RESOURCE_DIR, "ui")
 UI_FILE = os.path.join(UI_DIR, "index.html")
 PET_FILE = os.path.join(UI_DIR, "pet.html")
-STORAGE_DIR = os.path.join(BASE_DIR, "data", "webview_profile")
+STORAGE_DIR = brain_webview.resolve_persistent_storage_dir(BASE_DIR)
 PLUGINS_DIR = os.path.join(BASE_DIR, "plugins")
 BUNDLED_PLUGINS_DIR = os.path.join(RESOURCE_DIR, "plugins")
 AVATAR_FILE = os.path.join(BASE_DIR, "data", "custom_avatar.bin")
@@ -2140,6 +2140,7 @@ def make_handler(ctrl: BodyController):
                     if act == "mode":
                         ctrl.use_builtin_by_brain["brain-1"] = val
                         ctrl.use_builtin_by_brain["brain-2"] = val
+                        ctrl.builtin_brains.save_prefs()
                 prov = data.get("provider")
                 custom_url = (data.get("custom_url") or "").strip()
                 if custom_url and not custom_url.startswith(("http://", "https://")):
@@ -2151,6 +2152,11 @@ def make_handler(ctrl: BodyController):
                 elif act == "open_chrome":
                     ctrl.use_builtin_by_brain[bid] = False
                     ctrl.use_builtin_ai = any(ctrl.use_builtin_by_brain.values())
+                    if prov in brain_webview.AI_URLS or prov == "custom":
+                        ctrl.builtin_brains.providers[bid] = prov
+                        if prov == "custom" and custom_url.startswith(("http://", "https://")):
+                            ctrl.builtin_brains.custom_urls[bid] = custom_url
+                    ctrl.builtin_brains.save_prefs()
                     pkey = prov or ctrl.builtin_brains.providers.get(bid, "gemini")
                     if pkey == "custom" and custom_url.startswith(("http://", "https://")):
                         label, url = "Custom AI", custom_url
@@ -2180,6 +2186,7 @@ def make_handler(ctrl: BodyController):
                 elif act == "reset_profile":
                     ctrl.use_builtin_by_brain[bid] = True
                     ctrl.use_builtin_ai = True
+                    ctrl.builtin_brains.save_prefs()
                     ok = ctrl.builtin_brains.reset_profile(bid)
                     if ok:
                         ctrl.add_event(
@@ -2453,6 +2460,7 @@ def main():
     ctrl.builtin_brains.create_initial_windows()
 
     def on_closed():
+        ctrl.builtin_brains.save_prefs()
         ctrl.builtin_brains.quitting = True
         if ctrl.tray_icon:
             try:

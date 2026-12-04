@@ -1,4 +1,6 @@
 import json
+import os
+import shutil
 import threading
 import time
 import webview
@@ -22,6 +24,31 @@ PROFILE_NAMES = {
     "brain-2": "hina_brain_2",
 }
 _PROFILE_HOOK_INSTALLED = False
+
+
+def get_hina_appdata_dir(fallback_base: str | None = None) -> str:
+    """Return a stable per-user HINA directory so logins & settings survive exe moves/updates."""
+    root = os.environ.get("LOCALAPPDATA") or (os.path.join(fallback_base, "data") if fallback_base else os.path.expanduser("~"))
+    path = os.path.join(root, "HINA")
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def resolve_persistent_storage_dir(base_dir: str, appdata_root: str | None = None) -> str:
+    """Use stable %LOCALAPPDATA%\\HINA\\webview_profile, migrating legacy BASE_DIR\\data\\webview_profile once."""
+    root = appdata_root or get_hina_appdata_dir(base_dir)
+    target = os.path.join(root, "webview_profile")
+    legacy = os.path.join(base_dir, "data", "webview_profile")
+    target_eb = os.path.join(target, "EBWebView")
+    legacy_eb = os.path.join(legacy, "EBWebView")
+    if not os.path.exists(target_eb) and os.path.isdir(legacy_eb):
+        try:
+            shutil.copytree(legacy, target, dirs_exist_ok=True)
+        except Exception:
+            os.makedirs(target, exist_ok=True)
+    else:
+        os.makedirs(target, exist_ok=True)
+    return target
 
 
 def install_profile_isolation_hook():
@@ -304,9 +331,10 @@ window.__bodyAi = window.__bodyAi || (function() {
 class BuiltInBrainManager:
     """Manages built-in pywebview AI windows so no Chrome browser is required."""
 
-    def __init__(self, ctrl, extract_json_fn):
+    def __init__(self, ctrl, extract_json_fn, prefs_path: str | None = None):
         self.ctrl = ctrl
         self.extract_json = extract_json_fn
+        self.prefs_path = prefs_path or os.path.join(get_hina_appdata_dir(), "brain_prefs.json")
         self.windows: dict[str, object] = {}
         self.providers: dict[str, str] = {"brain-1": "gemini", "brain-2": "qwen"}
         self.custom_urls: dict[str, str] = {}
@@ -319,10 +347,63 @@ class BuiltInBrainManager:
         self._warned_secure_err: set[str] = set()
         self.quitting = False
         self._started = False
+        self._load_prefs()
+
+    def _load_prefs(self):
+        try:
+            if not os.path.isfile(self.prefs_path):
+                return
+            with open(self.prefs_path, "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+            if not isinstance(data, dict):
+                return
+            provs = data.get("providers")
+            if isinstance(provs, dict):
+                for bid in ("brain-1", "brain-2"):
+                    val = provs.get(bid)
+                    if val == "custom" or (isinstance(val, str) and val in AI_URLS):
+                        self.providers[bid] = val
+            urls = data.get("custom_urls")
+            if isinstance(urls, dict):
+                for bid in ("brain-1", "brain-2"):
+                    u = urls.get(bid)
+                    if isinstance(u, str) and u.startswith(("http://", "https://")):
+                        self.custom_urls[bid] = u
+            ub = data.get("use_builtin_by_brain")
+            if isinstance(ub, dict) and hasattr(self.ctrl, "use_builtin_by_brain"):
+                for bid in ("brain-1", "brain-2"):
+                    if bid in ub:
+                        self.ctrl.use_builtin_by_brain[bid] = bool(ub[bid])
+                self.ctrl.use_builtin_ai = any(self.ctrl.use_builtin_by_brain.values())
+        except Exception:
+            pass
+
+    def save_prefs(self):
+        try:
+            os.makedirs(os.path.dirname(self.prefs_path), exist_ok=True)
+            payload = {
+                "providers": dict(self.providers),
+                "custom_urls": dict(self.custom_urls),
+                "use_builtin_by_brain": dict(getattr(self.ctrl, "use_builtin_by_brain", {"brain-1": True, "brain-2": True})),
+            }
+            with open(self.prefs_path, "w", encoding="utf-8") as fh:
+                json.dump(payload, fh, indent=2)
+        except Exception:
+            pass
+
+    def _initial_target(self, bid: str, default_pkey: str) -> tuple[str, str]:
+        pkey = self.providers.get(bid, default_pkey)
+        if pkey == "custom":
+            url = (self.custom_urls.get(bid) or "").strip()
+            if url.startswith(("http://", "https://")):
+                return ("Custom AI", url)
+            pkey = default_pkey
+            self.providers[bid] = pkey
+        return AI_URLS.get(pkey, AI_URLS[default_pkey])
 
     def create_initial_windows(self):
-        for bid, pkey in (("brain-1", "gemini"), ("brain-2", "qwen")):
-            label, url = AI_URLS[pkey]
+        for bid, default_pkey in (("brain-1", "gemini"), ("brain-2", "qwen")):
+            label, url = self._initial_target(bid, default_pkey)
             win = webview.create_window(
                 f"HINA · {bid.upper()} ({label})",
                 url,
@@ -409,6 +490,7 @@ class BuiltInBrainManager:
             win.load_url(url)
         win.show()
         self.visible[brain_id] = True
+        self.save_prefs()
 
     def hide_brain(self, brain_id: str = "brain-1"):
         win = self.windows.get(brain_id)
@@ -485,6 +567,7 @@ class BuiltInBrainManager:
             pass
         win.show()
         self.visible[brain_id] = True
+        self.save_prefs()
         if not navigated:
             win.load_url(url)
         return True
