@@ -258,10 +258,10 @@ window.__bodyAi = window.__bodyAi || (function() {
       const p = getProvider();
       const els = getRespEls(p);
       const latest = els.length ? (els[els.length - 1].innerText || "").trim() : "";
-      const busy = p.stops.some(s => Boolean(document.querySelector(s))) || Boolean(document.querySelector('[data-is-streaming="true"]'));
+      const busy = p.stops.some(s => findAll(s).some(isVisible)) || findAll('[data-is-streaming="true"]').some(isVisible);
       const isAuth = isAuthUrl();
       const hasSecureErr = isAuth && /browser or app may not be secure|couldn.t sign you in/i.test((document.body && document.body.innerText) || "");
-      const needsLogin = Boolean(document.querySelector('a[href*="accounts.google.com/ServiceLogin"], a[href*="/auth/login"], button[data-testid="login-button"]'));
+      const needsLogin = findAll('a[href*="accounts.google.com/ServiceLogin"], a[href*="/auth/login"], button[data-testid="login-button"]').some(isVisible);
       const box = !isAuth ? qFirst(p.inputs) : null;
       const ready = !isAuth && Boolean(box);
       const inputPending = Boolean(box && ((box.value !== undefined ? box.value : box.innerText) || "").trim().length > 0);

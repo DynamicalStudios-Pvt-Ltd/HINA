@@ -139,11 +139,20 @@
     return null;
   }
 
+  function isVisible(el) {
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    return (r.width > 0 && r.height > 0);
+  }
+
   function isGenerating(provider) {
     for (const sel of provider.stops) {
-      if (document.querySelector(sel)) return true;
+      const els = document.querySelectorAll(sel);
+      for (const el of els) { if (isVisible(el)) return true; }
     }
-    return Boolean(document.querySelector('[data-is-streaming="true"]'));
+    const streams = document.querySelectorAll('[data-is-streaming="true"]');
+    for (const el of streams) { if (isVisible(el)) return true; }
+    return false;
   }
 
   function getResponseElements(provider) {
