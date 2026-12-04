@@ -193,20 +193,21 @@ window.__bodyAi = window.__bodyAi || (function() {
       responses: [".markdown", ".prose", '[data-message-author-role="assistant"]', '[class*="assistant"]', "article"]
     };
   }
-  function findAll(sel) {
+  function findAll(sel, allowShadow = false) {
     const direct = Array.from(document.querySelectorAll(sel));
-    if (direct.length) return direct;
+    if (direct.length || !allowShadow) return direct;
     const out = [];
     try {
+      // Only custom web components (tag contains '-') can host shadowRoots we care about; skip thousands of <span>/<div> code tokens
       const stack = [document];
       while (stack.length) {
         const cur = stack.pop();
         const nodes = cur.querySelectorAll("*");
         for (let i = 0; i < nodes.length; i++) {
-          const sr = nodes[i].shadowRoot;
-          if (sr) {
-            out.push(...sr.querySelectorAll(sel));
-            stack.push(sr);
+          const el = nodes[i];
+          if (el.tagName && el.tagName.indexOf("-") !== -1 && el.shadowRoot) {
+            out.push(...el.shadowRoot.querySelectorAll(sel));
+            stack.push(el.shadowRoot);
           }
         }
       }
@@ -220,7 +221,7 @@ window.__bodyAi = window.__bodyAi || (function() {
   }
   function qFirst(sels) {
     for (const s of sels) {
-      const els = findAll(s);
+      const els = findAll(s, true);
       for (const e of els) { if (isVisible(e)) return e; }
       if (els.length) return els[0];
     }
@@ -228,7 +229,7 @@ window.__bodyAi = window.__bodyAi || (function() {
   }
   function findSendBtn(p) {
     for (const s of p.sends) {
-      const els = findAll(s);
+      const els = findAll(s, true);
       for (const el of els) {
         const btn = el.tagName === "BUTTON" ? el : (el.closest ? el.closest("button") : null);
         if (btn && !btn.disabled && btn.getAttribute("aria-disabled") !== "true" && isVisible(btn)) return btn;
@@ -237,8 +238,15 @@ window.__bodyAi = window.__bodyAi || (function() {
     return null;
   }
   function getRespEls(p) {
-    for (const s of p.responses) { const els = findAll(s); if (els.length) return els; }
+    for (const s of p.responses) { const els = findAll(s, true); if (els.length) return els; }
     return [];
+  }
+  function anyVisible(sel) {
+    const els = document.querySelectorAll(sel);
+    for (let i = 0; i < els.length; i++) {
+      if (isVisible(els[i])) return true;
+    }
+    return false;
   }
   function isAuthUrl() {
     const u = (location.hostname + location.pathname).toLowerCase();
@@ -258,10 +266,10 @@ window.__bodyAi = window.__bodyAi || (function() {
       const p = getProvider();
       const els = getRespEls(p);
       const latest = els.length ? (els[els.length - 1].innerText || "").trim() : "";
-      const busy = p.stops.some(s => findAll(s).some(isVisible)) || findAll('[data-is-streaming="true"]').some(isVisible);
+      const busy = p.stops.some(s => anyVisible(s)) || anyVisible('[data-is-streaming="true"]');
       const isAuth = isAuthUrl();
       const hasSecureErr = isAuth && /browser or app may not be secure|couldn.t sign you in/i.test((document.body && document.body.innerText) || "");
-      const needsLogin = findAll('a[href*="accounts.google.com/ServiceLogin"], a[href*="/auth/login"], button[data-testid="login-button"]').some(isVisible);
+      const needsLogin = anyVisible('a[href*="accounts.google.com/ServiceLogin"], a[href*="/auth/login"], button[data-testid="login-button"]');
       const box = !isAuth ? qFirst(p.inputs) : null;
       const ready = !isAuth && Boolean(box);
       const inputPending = Boolean(box && ((box.value !== undefined ? box.value : box.innerText) || "").trim().length > 0);
@@ -475,7 +483,7 @@ class BuiltInBrainManager:
                     pass
                 self._configured.add(bid)
 
-            wv.Invoke(Action(on_ui))
+            wv.BeginInvoke(Action(on_ui))
         except Exception:
             pass
 
@@ -582,7 +590,7 @@ class BuiltInBrainManager:
                         pass
                     cleared.set()
 
-                wv.Invoke(Action(on_ui))
+                wv.BeginInvoke(Action(on_ui))
                 cleared.wait(timeout=6.0)
         except Exception:
             pass
@@ -635,7 +643,7 @@ class BuiltInBrainManager:
                 box["err"] = repr(exc)
                 ev.set()
 
-        wv.Invoke(Action(on_ui))
+        wv.BeginInvoke(Action(on_ui))
         if not ev.wait(timeout=timeout):
             raise TimeoutError("CoreWebView2 script execution timed out")
         if box["err"]:
@@ -683,7 +691,7 @@ class BuiltInBrainManager:
                 ev.set()
 
         try:
-            wv.Invoke(Action(on_ui))
+            wv.BeginInvoke(Action(on_ui))
             ev.wait(timeout=timeout)
         except Exception:
             return False
