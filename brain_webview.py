@@ -697,7 +697,7 @@ class BuiltInBrainManager:
             return False
         return sent["ok"]
 
-    def _run_helper(self, win, call_expr: str):
+    def _run_helper(self, win, call_expr: str, timeout: float = 5.0):
         wrapped = (
             "(function(){ try { "
             + JS_HELPER
@@ -705,7 +705,7 @@ class BuiltInBrainManager:
             + call_expr
             + ")}; } catch(e) { return {__ok:false, err: String(e && e.message ? e.message : e)}; } })();"
         )
-        res = self._exec_js(win, wrapped)
+        res = self._exec_js(win, wrapped, timeout=timeout)
         if isinstance(res, dict) and "__ok" in res:
             if not res.get("__ok"):
                 raise RuntimeError(res.get("err") or "JS helper error")
@@ -775,11 +775,20 @@ class BuiltInBrainManager:
                         self.ctrl.add_event("AI_WINDOW", f"Please complete sign-in in the {prov_name} window, then send your command again.")
                         continue
                     cur_text = st.get("latest") or ""
+                    elapsed_start = now - w.get("started_at", now)
                     has_new = (st.get("count", 0) > w["base_count"]) or (
                         bool(cur_text) and cur_text != w["last_sent"]
                     )
                     if (has_new and cur_text != w["last_text"]) or st.get("busy"):
                         w["last_progress"] = now
+                    if (now - w.get("last_progress", now)) > 75 or elapsed_start > 150:
+                        self.waiting.pop(bid, None)
+                        with self.ctrl.lock:
+                            self.ctrl.current_status = "Idle · Ready"
+                        self.ctrl.set_mascot_state("clumsy", "curious", "timeout", reset_after=4.5)
+                        hint = " (prompt remained in input box)" if st.get("inputPending") else ""
+                        self.ctrl.add_event("AI_WINDOW", f"{prov_name} timed out waiting for a reply{hint}. Open the AI window or try again.")
+                        continue
                     if has_new and not st.get("busy") and cur_text:
                         if cur_text == w["last_text"]:
                             w["ticks"] += 1
@@ -795,7 +804,6 @@ class BuiltInBrainManager:
                             else:
                                 self.ctrl.handle_plain_reply(bid, prov_name, cur_text)
                         continue
-                    elapsed_start = now - w.get("started_at", now)
                     if not has_new and not st.get("busy") and st.get("inputPending"):
                         nudges = w.get("nudge_count", 0)
                         if (nudges == 0 and elapsed_start > 2.5) or (nudges == 1 and elapsed_start > 7.5):
@@ -811,13 +819,6 @@ class BuiltInBrainManager:
                                     self._send_trusted_enter(win)
                             except Exception:
                                 pass
-                    if (now - w.get("last_progress", now)) > 75 or elapsed_start > 150:
-                        self.waiting.pop(bid, None)
-                        with self.ctrl.lock:
-                            self.ctrl.current_status = "Idle · Ready"
-                        self.ctrl.set_mascot_state("clumsy", "curious", "timeout", reset_after=4.5)
-                        hint = " (prompt remained in input box)" if st.get("inputPending") else ""
-                        self.ctrl.add_event("AI_WINDOW", f"{prov_name} timed out waiting for a reply{hint}. Open the AI window or try again.")
                     continue
 
                 if self.ctrl.cancelled:
@@ -840,7 +841,19 @@ class BuiltInBrainManager:
                         )
                         time.sleep(3.0)
                         continue
-                    res = self._run_helper(win, f"window.__bodyAi.send({json.dumps(prompt)}, {json.dumps(img_b64)})")
+                    try:
+                        res = self._run_helper(
+                            win,
+                            f"window.__bodyAi.send({json.dumps(prompt)}, {json.dumps(img_b64)})",
+                            timeout=10.0,
+                        )
+                    except Exception as send_exc:
+                        self.ctrl.requeue_prompt(bid, prompt, img_b64)
+                        with self.ctrl.lock:
+                            self.ctrl.current_status = f"[{bid}] Retrying send..."
+                        self.last_diag[bid] = f"Send retry ({str(send_exc)[:80]})"
+                        time.sleep(1.5)
+                        continue
                     if isinstance(res, dict) and res.get("ok"):
                         # If the prompt is still sitting in the box after initial JS click, fire a trusted CDP Enter
                         time.sleep(1.1 if img_b64 else 0.45)
