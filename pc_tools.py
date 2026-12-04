@@ -6,6 +6,7 @@ import os
 import shutil
 import socket
 import subprocess
+import tempfile
 import time
 import urllib.parse
 import urllib.request
@@ -122,17 +123,40 @@ def set_startup_enabled(enabled: bool, vbs_path: str) -> str:
 
 
 def run_ps(cmd: str, timeout: int = 30) -> str:
-    proc = subprocess.run(
-        ["powershell", "-NoProfile", "-Command", cmd],
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-    )
-    out = (proc.stdout or "") + ("\n[STDERR]\n" + proc.stderr if proc.stderr else "")
-    out = out.strip() or f"(Exited with code {proc.returncode}, no output)"
+    # Write stdout/stderr to files instead of OS pipes so spawned GUI apps (e.g. VS Code)
+    # inheriting handles cannot deadlock communicate() after PowerShell exits.
+    tmp_dir = tempfile.mkdtemp(prefix="hina_ps_")
+    out_path = os.path.join(tmp_dir, "out.txt")
+    err_path = os.path.join(tmp_dir, "err.txt")
+    proc = None
+    try:
+        with open(out_path, "wb") as out_f, open(err_path, "wb") as err_f:
+            proc = subprocess.Popen(
+                ["powershell", "-NoProfile", "-Command", cmd],
+                stdin=subprocess.DEVNULL,
+                stdout=out_f,
+                stderr=err_f,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            try:
+                returncode = proc.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+                raise
+        with open(out_path, "rb") as f:
+            stdout_txt = f.read().decode("utf-8", errors="replace")
+        with open(err_path, "rb") as f:
+            stderr_txt = f.read().decode("utf-8", errors="replace")
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+    out = stdout_txt + ("\n[STDERR]\n" + stderr_txt if stderr_txt else "")
+    out = out.strip() or f"(Exited with code {returncode}, no output)"
     if len(out) > MAX_OUTPUT_CHARS:
         out = out[:MAX_OUTPUT_CHARS] + "\n... [truncated]"
-    return f"ExitCode: {proc.returncode}\n{out}"
+    return f"ExitCode: {returncode}\n{out}"
 
 
 def send_virtual_key(vk_code: int, steps: int = 1):
