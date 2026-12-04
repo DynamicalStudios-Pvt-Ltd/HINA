@@ -1527,6 +1527,7 @@ class BodyController:
                 self.set_desktop_pet(False)
                 return False
 
+            pet_win._hina_profile_name = "hina_ui"
             pet_win.events.closing += on_pet_closing
             self.pet_window = pet_win
             return
@@ -2164,6 +2165,20 @@ def make_handler(ctrl: BodyController):
                     return
                 elif act == "hide":
                     ctrl.builtin_brains.hide_brain(bid)
+                elif act == "reset_profile":
+                    ok = ctrl.builtin_brains.reset_profile(bid)
+                    if ok:
+                        ctrl.add_event(
+                            "AI_WINDOW",
+                            f"Cleared browser session for {bid.upper()} only — sign into any separate account safely.",
+                        )
+                    self._send_json(200, {
+                        "ok": ok,
+                        "use_builtin_ai": ctrl.use_builtin_ai,
+                        "use_builtin_b1": ctrl.is_builtin_enabled("brain-1"),
+                        "use_builtin_b2": ctrl.is_builtin_enabled("brain-2"),
+                    })
+                    return
                 self._send_json(200, {
                     "ok": True,
                     "use_builtin_ai": ctrl.use_builtin_ai,
@@ -2419,6 +2434,7 @@ def main():
         min_size=(340, 240),
         background_color="#000000",
     )
+    window._hina_profile_name = "hina_ui"
     ctrl.window = window
     ctrl.builtin_brains.create_initial_windows()
 
@@ -2458,6 +2474,7 @@ def main():
     os.makedirs(STORAGE_DIR, exist_ok=True)
     os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--disable-blink-features=AutomationControlled")
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = False
+    brain_webview.install_profile_isolation_hook()
     webview.start(
         on_shown,
         user_agent=CHROME_USER_AGENT,

@@ -1289,6 +1289,7 @@
               </select>
               <button class="icon-btn" onclick="openBuiltinBrain('brain-1')">Open App</button>
               <button class="icon-btn" onclick="openInChromeBridge('brain-1')" title="Use your signed-in Chrome browser for Brain 1">Chrome</button>
+              <button class="icon-btn" onclick="resetBuiltinProfile('brain-1')" title="Clear Brain 1 login/cookies only to switch accounts">Reset Login</button>
             </div>
           </div>
           <input id="b1CustomUrl" class="field-input" placeholder="https://poe.com/ or any web chatbot URL" style="display:none;" />
@@ -1314,9 +1315,11 @@
               </select>
               <button class="icon-btn" onclick="openBuiltinBrain('brain-2')">Open App</button>
               <button class="icon-btn" onclick="openInChromeBridge('brain-2')" title="Use Chrome for Brain 2 (keeps Brain 1 separate)">Chrome</button>
+              <button class="icon-btn" onclick="resetBuiltinProfile('brain-2')" title="Clear Brain 2 login/cookies only to switch accounts">Reset Login</button>
             </div>
           </div>
           <input id="b2CustomUrl" class="field-input" placeholder="https://huggingface.co/chat/ or any web chatbot URL" style="display:none;" />
+          <div style="color:var(--muted);font-size:11.5px;line-height:1.4;">Brain 1 and Brain 2 use separate built-in browser profiles, so you can sign into two different accounts simultaneously.</div>
         </div>
         <div id="chromeBridgeInfo" style="display:none;color:var(--muted);font-size:12px;line-height:1.45;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:8px;"></div>
         <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:8px;border-top:1px solid var(--border);padding-top:10px;">
@@ -2156,6 +2159,11 @@
       const provider = document.getElementById(sel).value;
       const custom_url = provider === "custom" ? document.getElementById(urlId).value.trim() : "";
       await api("/ui/ai_window", "POST", { action: "open", brain_id: brainId, provider, custom_url });
+      closeModal("aiAppModal");
+    }
+
+    async function resetBuiltinProfile(brainId) {
+      await api("/ui/ai_window", "POST", { action: "reset_profile", brain_id: brainId });
       closeModal("aiAppModal");
     }
 

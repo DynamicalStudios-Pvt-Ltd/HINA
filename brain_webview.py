@@ -16,6 +16,48 @@ AI_URLS = {
     "qwen": ("Qwen", "https://chat.qwen.ai/"),
 }
 
+# Keep Brain 1 on the default profile so existing logins persist; isolate UI & Brain 2 cleanly.
+PROFILE_NAMES = {
+    "brain-1": None,
+    "brain-2": "hina_brain_2",
+}
+_PROFILE_HOOK_INSTALLED = False
+
+
+def install_profile_isolation_hook():
+    """Ensure each pywebview window honors its optional _hina_profile_name in Edge WebView2."""
+    global _PROFILE_HOOK_INSTALLED
+    if _PROFILE_HOOK_INSTALLED:
+        return
+    try:
+        import webview.platforms.edgechromium as ec
+    except Exception:
+        return
+    orig_init = ec.EdgeChrome.__init__
+
+    def _profile_aware_init(self, form, window, cache_dir):
+        prof = getattr(window, "_hina_profile_name", None)
+        if not prof and getattr(window, "title", "") in ("HINA", "Desktop Companion"):
+            prof = "hina_ui"
+        if not prof:
+            orig_init(self, form, window, cache_dir)
+            return
+        orig_cls = ec.CoreWebView2CreationProperties
+
+        def _make_props():
+            p = orig_cls()
+            p.ProfileName = prof
+            return p
+
+        ec.CoreWebView2CreationProperties = _make_props
+        try:
+            orig_init(self, form, window, cache_dir)
+        finally:
+            ec.CoreWebView2CreationProperties = orig_cls
+
+    ec.EdgeChrome.__init__ = _profile_aware_init
+    _PROFILE_HOOK_INSTALLED = True
+
 JS_HELPER = r"""
 window.__bodyAi = window.__bodyAi || (function() {
   const PROVIDERS = {
@@ -200,6 +242,9 @@ class BuiltInBrainManager:
                 hidden=True,
                 background_color="#000000",
             )
+            prof = PROFILE_NAMES.get(bid)
+            if prof:
+                win._hina_profile_name = prof
             self._wire_close_to_hide(bid, win)
             self.windows[bid] = win
 
@@ -278,6 +323,77 @@ class BuiltInBrainManager:
         if win:
             win.hide()
             self.visible[brain_id] = False
+
+    def reset_profile(self, brain_id: str = "brain-1") -> bool:
+        """Clear cookies & site storage only for this brain's isolated WebView2 profile."""
+        win = self.windows.get(brain_id)
+        if not win:
+            return False
+        self.clear_waiting(brain_id)
+        self.ready_flags[brain_id] = False
+        self.login_needed[brain_id] = True
+        self._warned_secure_err.discard(brain_id)
+        cleared = threading.Event()
+        try:
+            native = getattr(win, "native", None)
+            browser = getattr(native, "browser", None)
+            wv = getattr(browser, "webview", None)
+            if wv:
+                from System import Action
+
+                def on_ui():
+                    try:
+                        cw = getattr(wv, "CoreWebView2", None)
+                        if cw:
+                            try:
+                                cw.CookieManager.DeleteAllCookies()
+                            except Exception:
+                                pass
+                            try:
+                                cw.Profile.ClearBrowsingDataAsync()
+                            except Exception:
+                                pass
+                    finally:
+                        cleared.set()
+
+                wv.Invoke(Action(on_ui))
+                cleared.wait(timeout=3.0)
+        except Exception:
+            pass
+        pkey = self.providers.get(brain_id, "gemini" if brain_id == "brain-1" else "qwen")
+        if pkey == "custom" and self.custom_urls.get(brain_id):
+            url = self.custom_urls[brain_id]
+        else:
+            _, url = AI_URLS.get(pkey, AI_URLS["gemini"])
+        navigated = False
+        try:
+            native = getattr(win, "native", None)
+            browser = getattr(native, "browser", None)
+            wv = getattr(browser, "webview", None)
+            if wv:
+                from System import Action
+
+                ev_nav = threading.Event()
+
+                def nav_ui():
+                    nonlocal navigated
+                    try:
+                        cw = getattr(wv, "CoreWebView2", None)
+                        if cw:
+                            cw.Navigate(url)
+                            navigated = True
+                    finally:
+                        ev_nav.set()
+
+                wv.Invoke(Action(nav_ui))
+                ev_nav.wait(timeout=2.0)
+        except Exception:
+            pass
+        win.show()
+        self.visible[brain_id] = True
+        if not navigated:
+            win.load_url(url)
+        return True
 
     def start_loop(self):
         if self._started:
