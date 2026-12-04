@@ -16,6 +16,9 @@
 - **Hybrid Backends, Onboarding & Auto-Updater (`llm_backends.py`, `updater.py`, `installer/HINA_Setup.iss`):**
   - **Local Ollama + Official APIs + Free Browser WebUI:** Mix and match WebView2/Chrome Brains with offline **Ollama** (`127.0.0.1:11434`) or **OpenAI / Gemini / Anthropic** REST APIs, plus an optional Fast Ollama UI Router.
   - **30-Second Onboarding Wizard & Auto-Updater:** Auto-detects Ollama/WebUI/Plugins/Remote PIN on first launch, runs a safe system demo, checks GitHub Releases for updates (`/ui/update/check`), and includes an Inno Setup Windows installer recipe (`installer/HINA_Setup.iss`) ready for Authenticode signing.
+- **Bridge Agent UI & Dual-Brain Connectivity (`ui/index.html`, `brain_webview.py`, `chrome_extension/`):**
+  - **Collapsible AI Bridge Sidebar & Persistent Chats (`data/conversations.json`):** Sidebar workspace with `+ New Conversation`, workspace links (`AI Brains & Ollama`, `Automations & Cron`, `Routines & Macros`, `Plugins, MCP & Workers`, `Phone Remote & Bot`), clickable persistent **`Chats & History`** sessions, and bottom-pinned `Settings & Persona` + user/Pet footer.
+  - **Independent Brain 1 & Brain 2 Routing:** Brain 1 and Brain 2 track Built-in WebView vs Chrome vs Ollama/API independently (`use_builtin_by_brain`), Brain 2 defaults to ready **Qwen** alongside clickable green/amber Bridge header pills, and Chrome Bridge supports **per-tab Brain 1 / Brain 2 roles**.
 
 ## v1.2.1 — Clean Chat Replies, Adaptive Hermes Memory, Any-Chatbot Support & `.glb`/`.gltf` Characters
 

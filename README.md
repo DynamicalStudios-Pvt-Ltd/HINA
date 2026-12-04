@@ -19,7 +19,7 @@
 
 ## 📖 Overview
 
-**HINA** turns your free web AI sessions (**Gemini, ChatGPT, Claude, Grok, DeepSeek, Perplexity, Copilot, Le Chat, Qwen, or any custom URL**), **local Ollama**, and **official APIs (OpenAI / Gemini / Anthropic)** into an autonomous, self-healing Windows desktop pilot + interactive 3D anime companion.
+**HINA** turns your free web AI sessions (**Gemini, ChatGPT, Claude, Grok, DeepSeek, Perplexity, Copilot, Le Chat, Qwen, or any custom URL**), **local Ollama**, and **official APIs (OpenAI / Gemini / Anthropic)** into an autonomous, self-healing Windows desktop Bridge Agent + interactive 3D anime companion with a clean collapsible AI workspace sidebar.
 
 ---
 
@@ -27,11 +27,18 @@
 
 | Backend | Setup | Cost | Notes |
 | --- | --- | :---: | --- |
-| **Built-in WebView2 Brains** | Sign in once (**AI App**) | Free | Persistent cookies in `data/webview_profile/` |
-| **Chrome Extension Bridge** | Load unpacked `chrome_extension/` | Free | Active tab DOM inspection & self-healing CSS fallback |
+| **Built-in WebView2 Brains** | Independent per-brain Windows (**AI App**) | Free | Persistent cookies in `data/webview_profile/`; Brain 2 defaults to ready Qwen |
+| **Chrome Extension Bridge** | Load unpacked `chrome_extension/` | Free | **Per-tab Brain 1 / Brain 2 roles** + active DOM self-healing |
 | **Local Ollama** | `http://127.0.0.1:11434` | Free / Offline | ~0.2s–2s local routing, vision & parallel sub-agents |
-| **Official REST APIs** | API Key in **AI App** | Pay-per-use | OpenAI (and OpenAI-compatible), Gemini API, Anthropic Claude API |
-| **⚡ Dual-Brain & Parallel Subagents** | Builder ↔ Reviewer + `spawn_subagents` | Hybrid | Pair any 2 Brains + run up to 4 parallel workers simultaneously |
+| **Official REST APIs** | API Key in **AI Brains** | Pay-per-use | OpenAI (and OpenAI-compatible), Gemini API, Anthropic Claude API |
+| **⚡ Dual-Brain & Parallel Subagents** | Mix WebView + Chrome + Ollama/API | Hybrid | Run Brain 1 & Brain 2 simultaneously + up to 4 concurrent subagents |
+
+---
+
+## 🖥️ Bridge Agent Workspace (`v2.0.0`)
+
+- **Collapsible Left Sidebar (`◧`):** Clean dark AI sidebar featuring **`+ New Conversation`**, **AI Brains & Ollama**, **Automations & Cron**, **Routines & Macros**, **Plugins, MCP & Workers**, **Phone Remote & Bot**, live persistent **`Chats & History`**, and bottom-pinned **`Settings & Persona`** + **Desktop Pet**.
+- **Interactive Top Bridge Bar:** Shows live clickable **Brain 1** & **Brain 2** pills (`green` online, `amber` sign-in needed), **Live** screen viewer, **Hina** 3D toggle, **Undo**, **Mini HUD**, **Pin**, and **Hide**.
 
 ---
 

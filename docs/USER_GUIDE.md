@@ -15,14 +15,16 @@
 
 ---
 
-## 2. Connecting AI Brains (Free WebView, Chrome Bridge, Ollama & Official APIs)
+## 2. Connecting AI Brains (Sidebar -> `AI Brains & Ollama` or Click Top Pills)
 
-Open **AI App** in the top bar:
+Click **`Brain 1`** / **`Brain 2`** in the header or **`⚡ AI Brains & Ollama`** in the left sidebar:
 
-- **Option A — Built-in Free AI Windows (Standalone):** Pick **Gemini, ChatGPT, Claude, Grok, DeepSeek, Perplexity, Copilot, Le Chat, Qwen**, or **Custom Chatbot URL...** (e.g., Poe, HuggingChat, or local WebUIs) -> click **Open / Sign In**. Logins persist locally in `data/webview_profile/`.
-- **Option B — Chrome Bridge (Recommended if Google OAuth blocks embedded browsers):** Click **Open in Chrome** in **AI App**, load `chrome_extension/` once via `chrome://extensions` -> **Load unpacked**, and refresh your AI tab.
-- **Option C — Local Ollama (Offline, ~0.2s–2s Routing):** Set Brain 1 or Brain 2 backend to **`Local Ollama (Offline)`** (or check **Fast Ollama Router** to auto-route text tasks when Ollama is running).
-- **Option D — Official REST APIs:** Set backend to **`Official API`**, choose **OpenAI / Compatible**, **Google Gemini API**, or **Anthropic Claude API**, and enter your key & model (stored locally in `data/api_config.json`, masked in the UI).
+- **Option A — Built-in Free AI Windows (Independent Per Brain):** Pick **Gemini, ChatGPT, Claude, Grok, DeepSeek, Perplexity, Copilot, Le Chat, Qwen**, or **Custom Chatbot URL...** -> click **Open App**. Brain 2 starts on **Qwen** (ready immediately) while Brain 1 and Brain 2 operate independently!
+- **Option B — Chrome Bridge (Mix With Built-in or Use Per-Tab Roles):** Click **Chrome** next to Brain 1 or Brain 2, load `chrome_extension/` once in `chrome://extensions` -> **Load unpacked**, and pick **`Brain 1` or `Brain 2` per tab** from the extension popup—Brain 1 in Chrome and Brain 2 in Built-in App (or a second Chrome tab) run simultaneously!
+- **Option C — Local Ollama (Offline, ~0.2s–2s Routing):** Set Brain 1 or Brain 2 backend to **`Local Ollama (Offline)`** (or check **Fast Ollama Router**).
+- **Option D — Official REST APIs:** Set backend to **`Official API`**, choose **OpenAI / Compatible**, **Google Gemini API**, or **Anthropic Claude API**, and enter your key & model.
+
+> **Workspace Navigation & Chat History:** Use **`+ New Conversation`** in the left sidebar to start a fresh thread; previous tasks are saved automatically under **`Chats & History`** so you can reopen or delete past threads anytime, and **`Settings & Persona`** sits cleanly at the bottom-left.
 
 ---
 

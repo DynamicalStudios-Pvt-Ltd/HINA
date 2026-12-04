@@ -64,6 +64,7 @@ Non-localhost requests require `remote_enabled = True` and matching 6-digit PIN 
 | `/ui/share_screen` & `/ui/live_frame` | `POST`/`GET` | Annotated screenshot prompt or fast Live JPEG viewer + remote click/type |
 | `/ui/avatar` & `/avatar/current.<ext>` | `POST`/`GET` | Upload/reset custom `.vrm`, `.glb`, or `.gltf` 3D character models as-is |
 | `/ui/preferences` | `GET`/`POST` | View/add/remove Hermes learned preferences and save `custom_prompt` |
+| `/ui/conversations` / `new` / `load` / `delete` | `GET`/`POST` | List persistent chat threads (`data/conversations.json`), start new thread, restore, or delete |
 | `/ui/undo` | `POST` | Restore or remove the last file edited via `write_file` |
 
 ### Ecosystem, Hybrid LLMs, Background Workers & Updater
@@ -88,6 +89,7 @@ When running `HINA.exe`, `data/` and `plugins/` are resolved alongside the execu
 
 - `data/webview_profile/` — Persistent WebView2 browser logins across all built-in AI windows
 - `data/memory.json` — Learned preferences (`preferences`), `custom_prompt`, `tool_stats`, notes, routines, skills, and PIN
+- `data/conversations.json` — Persistent Chat Sessions displayed in the left sidebar (`Chats & History`)
 - `data/hina_selectors.db` — SQLite self-healing UIA & Chrome DOM selector database + failure logs
 - `data/mcp_servers.json` — Configured stdio/HTTP MCP server definitions
 - `data/api_config.json` — Ollama & Official REST API configuration (keys stored locally, never committed)
