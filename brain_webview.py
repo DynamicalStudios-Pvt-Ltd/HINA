@@ -687,14 +687,17 @@ class BuiltInBrainManager:
                         now = time.time()
                         if is_auth:
                             self.waiting.pop(bid, None)
+                            with self.ctrl.lock:
+                                self.ctrl.current_status = "Idle · Ready"
+                            self.ctrl.set_mascot_state("clumsy", "curious", "auth", reset_after=4.5)
                             self.ctrl.add_event("AI_WINDOW", f"Please complete sign-in in the {prov_name} window, then send your command again.")
                             continue
                         cur_text = st.get("latest") or ""
-                        if cur_text != w["last_text"] or st.get("busy"):
-                            w["last_progress"] = now
                         has_new = (st.get("count", 0) > w["base_count"]) or (
-                            cur_text and cur_text != w["last_sent"]
+                            bool(cur_text) and cur_text != w["last_sent"]
                         )
+                        if (has_new and cur_text != w["last_text"]) or st.get("busy"):
+                            w["last_progress"] = now
                         if has_new and not st.get("busy") and cur_text:
                             if cur_text == w["last_text"]:
                                 w["ticks"] += 1
@@ -710,22 +713,22 @@ class BuiltInBrainManager:
                                 else:
                                     self.ctrl.handle_plain_reply(bid, prov_name, cur_text)
                             continue
-                        if (
-                            not has_new
-                            and not st.get("busy")
-                            and st.get("inputPending")
-                            and not w.get("nudged")
-                            and (now - w.get("started_at", now)) > 3.5
-                        ):
-                            w["nudged"] = True
-                            try:
-                                self._run_helper(win, "window.__bodyAi.nudgeSubmit()")
-                            except Exception:
-                                pass
-                        if (now - w.get("last_progress", now)) > 90:
+                        elapsed_start = now - w.get("started_at", now)
+                        if not has_new and not st.get("busy") and st.get("inputPending"):
+                            nudges = w.get("nudge_count", 0)
+                            if (nudges == 0 and elapsed_start > 3.5) or (nudges == 1 and elapsed_start > 9.0):
+                                w["nudge_count"] = nudges + 1
+                                try:
+                                    self._run_helper(win, "window.__bodyAi.nudgeSubmit()")
+                                except Exception:
+                                    pass
+                        if (now - w.get("last_progress", now)) > 75 or elapsed_start > 150:
                             self.waiting.pop(bid, None)
+                            with self.ctrl.lock:
+                                self.ctrl.current_status = "Idle · Ready"
+                            self.ctrl.set_mascot_state("clumsy", "curious", "timeout", reset_after=4.5)
                             hint = " (prompt remained in input box)" if st.get("inputPending") else ""
-                            self.ctrl.add_event("AI_WINDOW", f"{prov_name} timed out waiting for a reply{hint}. Open the AI window or switch provider.")
+                            self.ctrl.add_event("AI_WINDOW", f"{prov_name} timed out waiting for a reply{hint}. Open the AI window or try again.")
                         continue
 
                     if self.ctrl.cancelled:
@@ -749,9 +752,10 @@ class BuiltInBrainManager:
                             now = time.time()
                             self.waiting[bid] = {
                                 "base_count": res.get("baseCount", 0),
-                                "last_text": "",
+                                "last_text": prev_sent,
                                 "last_sent": prev_sent,
                                 "ticks": 0,
+                                "nudge_count": 0,
                                 "started_at": now,
                                 "last_progress": now,
                             }
