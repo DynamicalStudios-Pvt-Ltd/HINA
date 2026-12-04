@@ -101,9 +101,12 @@ window.__bodyAi = window.__bodyAi || (function() {
       sends: [
         'button[aria-label*="Send message" i]',
         'button[aria-label*="Send" i]',
+        'button[aria-label*="Submit" i]',
         'button.send-button',
         '.send-button-container button',
-        'button[mattooltip*="Send" i]'
+        'button[mattooltip*="Send" i]',
+        '[data-mat-icon-name="send"]',
+        'mat-icon[fonticon="send"]'
       ],
       stops: ['button[aria-label*="Stop" i]', 'button.stop-button'],
       responses: [
@@ -185,7 +188,7 @@ window.__bodyAi = window.__bodyAi || (function() {
     return {
       name: h,
       inputs: ['div[contenteditable="true"]', "textarea", '[role="textbox"]'],
-      sends: ['button[aria-label*="Send" i]', 'button[aria-label*="Submit" i]', 'button[type="submit"]'],
+      sends: ['button[aria-label*="Send" i]', 'button[aria-label*="Submit" i]', 'button[type="submit"]', '[data-mat-icon-name="send"]', 'mat-icon[fonticon="send"]'],
       stops: ['button[aria-label*="Stop" i]'],
       responses: [".markdown", ".prose", '[data-message-author-role="assistant"]', '[class*="assistant"]', "article"]
     };
@@ -226,8 +229,9 @@ window.__bodyAi = window.__bodyAi || (function() {
   function findSendBtn(p) {
     for (const s of p.sends) {
       const els = findAll(s);
-      for (const btn of els) {
-        if (!btn.disabled && btn.getAttribute("aria-disabled") !== "true" && isVisible(btn)) return btn;
+      for (const el of els) {
+        const btn = el.tagName === "BUTTON" ? el : (el.closest ? el.closest("button") : null);
+        if (btn && !btn.disabled && btn.getAttribute("aria-disabled") !== "true" && isVisible(btn)) return btn;
       }
     }
     return null;
@@ -267,7 +271,15 @@ window.__bodyAi = window.__bodyAi || (function() {
       const p = getProvider();
       if (isAuthUrl()) return false;
       const box = qFirst(p.inputs);
-      return clickOrEnter(p, box);
+      if (box) {
+        try {
+          box.focus();
+          box.dispatchEvent(new InputEvent("input", { bubbles: true, cancelable: true, inputType: "insertText", data: "" }));
+          box.dispatchEvent(new Event("change", { bubbles: true }));
+        } catch (_e) {}
+      }
+      setTimeout(() => clickOrEnter(p, box), 120);
+      return Boolean(box);
     },
     send(promptText, imageB64) {
       const p = getProvider();
@@ -299,8 +311,11 @@ window.__bodyAi = window.__bodyAi || (function() {
         }
         if (!(box.innerText || box.textContent || "").trim()) {
           box.textContent = promptText;
-          box.dispatchEvent(new InputEvent("input", { bubbles: true, cancelable: true, inputType: "insertText", data: promptText }));
         }
+        try {
+          box.dispatchEvent(new InputEvent("input", { bubbles: true, cancelable: true, inputType: "insertText", data: promptText }));
+          box.dispatchEvent(new Event("change", { bubbles: true }));
+        } catch (_e) {}
       }
       let hadImg = false;
       if (imageB64) {

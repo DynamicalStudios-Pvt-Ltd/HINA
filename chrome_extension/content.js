@@ -24,9 +24,12 @@
       sends: [
         'button[aria-label*="Send message" i]',
         'button[aria-label*="Send" i]',
+        'button[aria-label*="Submit" i]',
         'button.send-button',
         '.send-button-container button',
-        'button[mattooltip*="Send" i]'
+        'button[mattooltip*="Send" i]',
+        '[data-mat-icon-name="send"]',
+        'mat-icon[fonticon="send"]'
       ],
       stops: ['button[aria-label*="Stop" i]', 'button.stop-button'],
       responses: [
@@ -111,7 +114,7 @@
     return {
       name: h,
       inputs: ['div[contenteditable="true"]', "textarea", '[role="textbox"]'],
-      sends: ['button[aria-label*="Send" i]', 'button[aria-label*="Submit" i]', 'button[type="submit"]'],
+      sends: ['button[aria-label*="Send" i]', 'button[aria-label*="Submit" i]', 'button[type="submit"]', '[data-mat-icon-name="send"]', 'mat-icon[fonticon="send"]'],
       stops: ['button[aria-label*="Stop" i]'],
       responses: [".markdown", ".prose", '[data-message-author-role="assistant"]', '[class*="assistant"]', "article"]
     };
@@ -127,8 +130,11 @@
 
   function findSendButton(provider) {
     for (const sel of provider.sends) {
-      const btn = document.querySelector(sel);
-      if (btn && !btn.disabled && btn.getAttribute("aria-disabled") !== "true") return btn;
+      const els = document.querySelectorAll(sel);
+      for (const el of els) {
+        const btn = el.tagName === "BUTTON" ? el : (el.closest ? el.closest("button") : null);
+        if (btn && !btn.disabled && btn.getAttribute("aria-disabled") !== "true") return btn;
+      }
     }
     return null;
   }
@@ -179,8 +185,11 @@
       }
       if (!(el.innerText || el.textContent || "").trim()) {
         el.textContent = text;
-        el.dispatchEvent(new InputEvent("input", { bubbles: true, cancelable: true, inputType: "insertText", data: text }));
       }
+      try {
+        el.dispatchEvent(new InputEvent("input", { bubbles: true, cancelable: true, inputType: "insertText", data: text }));
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+      } catch (_e) {}
     }
   }
 
