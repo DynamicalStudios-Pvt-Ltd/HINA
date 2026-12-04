@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="ui/company_logo.png" width="90" alt="DynamicalStudios Logo" />
+
 # 🌸 HINA
 
 **Autonomous Pure-Black Windows AI Desktop Pilot · Built-in Multi-AI Brains · Interactive Anime Companion · Voice & Phone Remote**
