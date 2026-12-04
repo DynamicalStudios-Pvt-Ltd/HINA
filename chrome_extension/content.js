@@ -14,10 +14,28 @@
     gemini: {
       name: "Gemini",
       match: (h) => h.includes("gemini.google.com"),
-      inputs: ['rich-textarea div[contenteditable="true"]', 'div[contenteditable="true"][role="textbox"]'],
-      sends: ['button[aria-label*="Send"]', 'button.send-button'],
-      stops: ['button[aria-label*="Stop"]'],
-      responses: ["model-response message-content", "model-response .markdown", "message-content"]
+      inputs: [
+        'rich-textarea div.ql-editor[contenteditable="true"]',
+        'rich-textarea div[contenteditable="true"]',
+        'div[contenteditable="true"][aria-label*="Ask Gemini" i]',
+        'div[contenteditable="true"][aria-label*="prompt" i]',
+        'div[contenteditable="true"][role="textbox"]'
+      ],
+      sends: [
+        'button[aria-label*="Send message" i]',
+        'button[aria-label*="Send" i]',
+        'button.send-button',
+        '.send-button-container button',
+        'button[mattooltip*="Send" i]'
+      ],
+      stops: ['button[aria-label*="Stop" i]', 'button.stop-button'],
+      responses: [
+        "model-response message-content",
+        "model-response .markdown",
+        "message-content .markdown",
+        "message-content",
+        ".model-response-text"
+      ]
     },
     chatgpt: {
       name: "ChatGPT",
@@ -144,11 +162,24 @@
       el.dispatchEvent(new Event("input", { bubbles: true }));
     } else {
       el.focus();
-      // Replace content cleanly for ProseMirror / React contenteditable editors
-      document.execCommand("selectAll", false, null);
-      if (!document.execCommand("insertText", false, text)) {
+      try {
+        const sel = window.getSelection();
+        const rng = document.createRange();
+        rng.selectNodeContents(el);
+        sel.removeAllRanges();
+        sel.addRange(rng);
+      } catch (_e) {}
+      const inserted = document.execCommand("insertText", false, text);
+      if (!inserted || !(el.innerText || el.textContent || "").trim()) {
+        try {
+          const dtText = new DataTransfer();
+          dtText.setData("text/plain", text);
+          el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dtText, bubbles: true, cancelable: true }));
+        } catch (_e) {}
+      }
+      if (!(el.innerText || el.textContent || "").trim()) {
         el.textContent = text;
-        el.dispatchEvent(new InputEvent("input", { bubbles: true, data: text }));
+        el.dispatchEvent(new InputEvent("input", { bubbles: true, cancelable: true, inputType: "insertText", data: text }));
       }
     }
   }

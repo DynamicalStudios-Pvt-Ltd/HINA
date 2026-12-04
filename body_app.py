@@ -2166,6 +2166,8 @@ def make_handler(ctrl: BodyController):
                 elif act == "hide":
                     ctrl.builtin_brains.hide_brain(bid)
                 elif act == "reset_profile":
+                    ctrl.use_builtin_by_brain[bid] = True
+                    ctrl.use_builtin_ai = True
                     ok = ctrl.builtin_brains.reset_profile(bid)
                     if ok:
                         ctrl.add_event(

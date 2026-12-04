@@ -64,10 +64,28 @@ window.__bodyAi = window.__bodyAi || (function() {
     gemini: {
       name: "Gemini",
       match: (h) => h.includes("gemini.google.com"),
-      inputs: ['rich-textarea div[contenteditable="true"]', 'div[contenteditable="true"][role="textbox"]'],
-      sends: ['button[aria-label*="Send"]', 'button.send-button'],
-      stops: ['button[aria-label*="Stop"]'],
-      responses: ["model-response message-content", "model-response .markdown", "message-content"]
+      inputs: [
+        'rich-textarea div.ql-editor[contenteditable="true"]',
+        'rich-textarea div[contenteditable="true"]',
+        'div[contenteditable="true"][aria-label*="Ask Gemini" i]',
+        'div[contenteditable="true"][aria-label*="prompt" i]',
+        'div[contenteditable="true"][role="textbox"]'
+      ],
+      sends: [
+        'button[aria-label*="Send message" i]',
+        'button[aria-label*="Send" i]',
+        'button.send-button',
+        '.send-button-container button',
+        'button[mattooltip*="Send" i]'
+      ],
+      stops: ['button[aria-label*="Stop" i]', 'button.stop-button'],
+      responses: [
+        "model-response message-content",
+        "model-response .markdown",
+        "message-content .markdown",
+        "message-content",
+        ".model-response-text"
+      ]
     },
     chatgpt: {
       name: "ChatGPT",
@@ -145,8 +163,26 @@ window.__bodyAi = window.__bodyAi || (function() {
       responses: [".markdown", ".prose", '[data-message-author-role="assistant"]', '[class*="assistant"]', "article"]
     };
   }
+  function isVisible(el) {
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    return (r.width > 0 && r.height > 0);
+  }
   function qFirst(sels) {
-    for (const s of sels) { const e = document.querySelector(s); if (e) return e; }
+    for (const s of sels) {
+      const els = document.querySelectorAll(s);
+      for (const e of els) { if (isVisible(e)) return e; }
+      if (els.length) return els[0];
+    }
+    return null;
+  }
+  function findSendBtn(p) {
+    for (const s of p.sends) {
+      const els = document.querySelectorAll(s);
+      for (const btn of els) {
+        if (!btn.disabled && btn.getAttribute("aria-disabled") !== "true" && isVisible(btn)) return btn;
+      }
+    }
     return null;
   }
   function getRespEls(p) {
@@ -157,6 +193,15 @@ window.__bodyAi = window.__bodyAi || (function() {
     const u = (location.hostname + location.pathname).toLowerCase();
     return /accounts\.google\.|auth\.openai\.|login\.microsoftonline\.|appleid\.apple\.|\/auth\/|\/login|\/sign_?in|oauth/.test(u);
   }
+  function clickOrEnter(p, box) {
+    const btn = findSendBtn(p);
+    if (btn) { btn.click(); return true; }
+    if (box) {
+      box.focus();
+      box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+    }
+    return false;
+  }
   return {
     state() {
       const p = getProvider();
@@ -166,8 +211,16 @@ window.__bodyAi = window.__bodyAi || (function() {
       const isAuth = isAuthUrl();
       const hasSecureErr = isAuth && /browser or app may not be secure|couldn.t sign you in/i.test((document.body && document.body.innerText) || "");
       const needsLogin = Boolean(document.querySelector('a[href*="accounts.google.com/ServiceLogin"], a[href*="/auth/login"], button[data-testid="login-button"]'));
-      const ready = !isAuth && Boolean(qFirst(p.inputs));
-      return { provider: p.name, count: els.length, latest, busy, ready, isAuth, needsLogin, hasSecureErr, href: location.href };
+      const box = !isAuth ? qFirst(p.inputs) : null;
+      const ready = !isAuth && Boolean(box);
+      const inputPending = Boolean(box && ((box.value !== undefined ? box.value : box.innerText) || "").trim().length > 0);
+      return { provider: p.name, count: els.length, latest, busy, ready, isAuth, needsLogin, hasSecureErr, inputPending, href: location.href };
+    },
+    nudgeSubmit() {
+      const p = getProvider();
+      if (isAuthUrl()) return false;
+      const box = qFirst(p.inputs);
+      return clickOrEnter(p, box);
     },
     send(promptText, imageB64) {
       const p = getProvider();
@@ -181,10 +234,25 @@ window.__bodyAi = window.__bodyAi || (function() {
         Object.getOwnPropertyDescriptor(proto, "value").set.call(box, promptText);
         box.dispatchEvent(new Event("input", { bubbles: true }));
       } else {
-        document.execCommand("selectAll", false, null);
-        if (!document.execCommand("insertText", false, promptText)) {
+        try {
+          const sel = window.getSelection();
+          const rng = document.createRange();
+          rng.selectNodeContents(box);
+          sel.removeAllRanges();
+          sel.addRange(rng);
+        } catch (_e) {}
+        const inserted = document.execCommand("insertText", false, promptText);
+        const curNow = (box.innerText || box.textContent || "").trim();
+        if (!inserted || !curNow) {
+          try {
+            const dtText = new DataTransfer();
+            dtText.setData("text/plain", promptText);
+            box.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dtText, bubbles: true, cancelable: true }));
+          } catch (_e) {}
+        }
+        if (!(box.innerText || box.textContent || "").trim()) {
           box.textContent = promptText;
-          box.dispatchEvent(new InputEvent("input", { bubbles: true, data: promptText }));
+          box.dispatchEvent(new InputEvent("input", { bubbles: true, cancelable: true, inputType: "insertText", data: promptText }));
         }
       }
       let hadImg = false;
@@ -199,13 +267,13 @@ window.__bodyAi = window.__bodyAi || (function() {
           hadImg = true;
         } catch (_e) {}
       }
-      setTimeout(() => {
-        for (const s of p.sends) {
-          const btn = document.querySelector(s);
-          if (btn && !btn.disabled && btn.getAttribute("aria-disabled") !== "true") { btn.click(); return; }
-        }
-        box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true }));
-      }, hadImg ? 1000 : 300);
+      const delays = hadImg ? [900, 1400] : [180, 500, 1000];
+      delays.forEach((ms) => {
+        setTimeout(() => {
+          const txt = ((box.value !== undefined ? box.value : box.innerText) || "").trim();
+          if (txt.length > 0) clickOrEnter(p, box);
+        }, ms);
+      });
       return { ok: true, provider: p.name, baseCount };
     }
   };
@@ -301,6 +369,9 @@ class BuiltInBrainManager:
         win = self.windows.get(brain_id)
         if not win:
             return
+        if hasattr(self.ctrl, "use_builtin_by_brain"):
+            self.ctrl.use_builtin_by_brain[brain_id] = True
+            self.ctrl.use_builtin_ai = True
         self.clear_waiting(brain_id)
         self._warned_secure_err.discard(brain_id)
         if provider_key == "custom":
@@ -333,6 +404,12 @@ class BuiltInBrainManager:
         self.ready_flags[brain_id] = False
         self.login_needed[brain_id] = True
         self._warned_secure_err.discard(brain_id)
+        pkey = self.providers.get(brain_id, "gemini" if brain_id == "brain-1" else "qwen")
+        if pkey == "custom" and self.custom_urls.get(brain_id):
+            url = self.custom_urls[brain_id]
+        else:
+            _, url = AI_URLS.get(pkey, AI_URLS["gemini"])
+        navigated = False
         cleared = threading.Event()
         try:
             native = getattr(win, "native", None)
@@ -342,6 +419,7 @@ class BuiltInBrainManager:
                 from System import Action
 
                 def on_ui():
+                    nonlocal navigated
                     try:
                         cw = getattr(wv, "CoreWebView2", None)
                         if cw:
@@ -350,43 +428,38 @@ class BuiltInBrainManager:
                             except Exception:
                                 pass
                             try:
-                                cw.Profile.ClearBrowsingDataAsync()
+                                from Microsoft.Web.WebView2.Core import CoreWebView2BrowsingDataKinds
+
+                                kinds = (
+                                    CoreWebView2BrowsingDataKinds.AllProfile
+                                    | CoreWebView2BrowsingDataKinds.Cookies
+                                    | CoreWebView2BrowsingDataKinds.AllDomStorage
+                                )
+                                t = cw.Profile.ClearBrowsingDataAsync(kinds)
+
+                                def after_clear():
+                                    nonlocal navigated
+                                    try:
+                                        cw.Navigate(url)
+                                        navigated = True
+                                    finally:
+                                        cleared.set()
+
+                                t.GetAwaiter().OnCompleted(Action(after_clear))
+                                return
                             except Exception:
                                 pass
-                    finally:
-                        cleared.set()
+                            try:
+                                cw.Navigate(url)
+                                navigated = True
+                            except Exception:
+                                pass
+                    except Exception:
+                        pass
+                    cleared.set()
 
                 wv.Invoke(Action(on_ui))
-                cleared.wait(timeout=3.0)
-        except Exception:
-            pass
-        pkey = self.providers.get(brain_id, "gemini" if brain_id == "brain-1" else "qwen")
-        if pkey == "custom" and self.custom_urls.get(brain_id):
-            url = self.custom_urls[brain_id]
-        else:
-            _, url = AI_URLS.get(pkey, AI_URLS["gemini"])
-        navigated = False
-        try:
-            native = getattr(win, "native", None)
-            browser = getattr(native, "browser", None)
-            wv = getattr(browser, "webview", None)
-            if wv:
-                from System import Action
-
-                ev_nav = threading.Event()
-
-                def nav_ui():
-                    nonlocal navigated
-                    try:
-                        cw = getattr(wv, "CoreWebView2", None)
-                        if cw:
-                            cw.Navigate(url)
-                            navigated = True
-                    finally:
-                        ev_nav.set()
-
-                wv.Invoke(Action(nav_ui))
-                ev_nav.wait(timeout=2.0)
+                cleared.wait(timeout=6.0)
         except Exception:
             pass
         win.show()
@@ -468,9 +541,22 @@ class BuiltInBrainManager:
                                 else:
                                     self.ctrl.handle_plain_reply(bid, prov_name, cur_text)
                             continue
+                        if (
+                            not has_new
+                            and not st.get("busy")
+                            and st.get("inputPending")
+                            and not w.get("nudged")
+                            and (now - w.get("started_at", now)) > 3.5
+                        ):
+                            w["nudged"] = True
+                            try:
+                                win.evaluate_js("window.__bodyAi && window.__bodyAi.nudgeSubmit();")
+                            except Exception:
+                                pass
                         if (now - w.get("last_progress", now)) > 90:
                             self.waiting.pop(bid, None)
-                            self.ctrl.add_event("AI_WINDOW", f"{prov_name} timed out waiting for a reply (sign in or check the AI window).")
+                            hint = " (prompt remained in input box)" if st.get("inputPending") else ""
+                            self.ctrl.add_event("AI_WINDOW", f"{prov_name} timed out waiting for a reply{hint}. Open the AI window or switch provider.")
                         continue
 
                     if self.ctrl.cancelled:
