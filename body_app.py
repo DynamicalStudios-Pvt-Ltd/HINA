@@ -417,6 +417,7 @@ class BodyController:
         self.mascot_activity: str = "idle"
         self.mascot_tool: str = ""
         self.use_builtin_ai: bool = True
+        self.use_builtin_by_brain: dict[str, bool] = {"brain-1": True, "brain-2": True}
         self.clipboard_history: list[str] = []
         self.tray_icon = None
         self.pet_window = None
@@ -749,6 +750,10 @@ class BodyController:
             ts, ready = self.last_ext_poll_by_brain.get(brain_id, (0.0, False))
         return bool(ready and (time.time() - ts) < 5.0)
 
+    def is_builtin_enabled(self, brain_id: str) -> bool:
+        with self.lock:
+            return bool(self.use_builtin_by_brain.get(brain_id, self.use_builtin_ai))
+
     def get_provider(self, brain_id: str) -> str:
         cfg = llm_backends.load_config()
         backend = cfg.get("brain1_backend" if brain_id == "brain-1" else "brain2_backend", "webui")
@@ -757,7 +762,11 @@ class BodyController:
         if backend == "official_api":
             return f"{cfg.get('api_provider', 'API').title()} · {cfg.get('api_model', '')}"
         with self.lock:
-            return self.brain_providers.get(brain_id, "")
+            prov = self.brain_providers.get(brain_id, "")
+        if prov:
+            return prov
+        pkey = self.builtin_brains.providers.get(brain_id, "")
+        return brain_webview.AI_URLS.get(pkey, (pkey.title(),))[0] if pkey else ""
 
     def is_brain_connected(self, brain_id: str) -> bool:
         cfg = llm_backends.load_config()
@@ -956,9 +965,12 @@ class BodyController:
 
         if brain_id == "brain-1":
             if not self.is_brain_connected("brain-2"):
+                final_msg = say or "Brain 2 is offline — completed with Brain 1 result."
                 self.add_event("DUAL-BRAIN", "Brain 2 is offline — finishing with Brain 1 result.")
+                self.add_event("DONE", final_msg)
                 with self.lock:
-                    self.current_status = "Done"
+                    self.current_status = "Idle · Ready"
+                self.set_mascot_state("happy", "happy", "done", reset_after=5.0)
                 return
             review_req = (
                 f"Round {rnd}/{max_rounds} — Review Brain 1's work for task:\n{task}\n\n"
@@ -1602,8 +1614,12 @@ def make_handler(ctrl: BodyController):
                     "status": status,
                     "brain1_online": ctrl.is_brain_connected("brain-1"),
                     "brain2_online": ctrl.is_brain_connected("brain-2"),
+                    "brain1_need_login": bool(ctrl.builtin_brains.login_needed.get("brain-1")),
+                    "brain2_need_login": bool(ctrl.builtin_brains.login_needed.get("brain-2")),
                     "brain1_provider": ctrl.get_provider("brain-1"),
                     "brain2_provider": ctrl.get_provider("brain-2"),
+                    "use_builtin_b1": ctrl.is_builtin_enabled("brain-1"),
+                    "use_builtin_b2": ctrl.is_builtin_enabled("brain-2"),
                     "llm_b1_backend": llm_cfg.get("brain1_backend", "webui"),
                     "llm_b2_backend": llm_cfg.get("brain2_backend", "webui"),
                     "mini_hud": ctrl.mini_hud,
@@ -1761,7 +1777,7 @@ def make_handler(ctrl: BodyController):
                 prov = qs.get("provider", [None])[0]
                 ready_flag = qs.get("ready", ["1"])[0] != "0"
                 ctrl.mark_extension_poll(brain_id, prov, ready_flag)
-                can_pop = ready_flag and ((not ctrl.use_builtin_ai) or (not ctrl.builtin_brains.is_ready(brain_id)))
+                can_pop = ready_flag and ((not ctrl.is_builtin_enabled(brain_id)) or (not ctrl.builtin_brains.is_ready(brain_id)))
                 prompt, image_b64 = ctrl.pop_prompt(brain_id) if can_pop else (None, None)
                 self._send_json(200, {"ok": True, "prompt": prompt, "image_b64": image_b64})
             elif path == "/extension/browser_task":
@@ -2033,19 +2049,25 @@ def make_handler(ctrl: BodyController):
                 if not self._is_local():
                     self._send_json(403, {"ok": False, "error": "Localhost only"})
                     return
-                if "use_builtin_ai" in data:
-                    ctrl.use_builtin_ai = bool(data["use_builtin_ai"])
                 act = data.get("action", "open")
                 bid = data.get("brain_id", "brain-1")
+                if "use_builtin_ai" in data:
+                    val = bool(data["use_builtin_ai"])
+                    ctrl.use_builtin_ai = val
+                    if act == "mode":
+                        ctrl.use_builtin_by_brain["brain-1"] = val
+                        ctrl.use_builtin_by_brain["brain-2"] = val
                 prov = data.get("provider")
                 custom_url = (data.get("custom_url") or "").strip()
                 if custom_url and not custom_url.startswith(("http://", "https://")):
                     custom_url = "https://" + custom_url
                 if act == "open":
+                    ctrl.use_builtin_by_brain[bid] = True
                     ctrl.use_builtin_ai = True
                     ctrl.builtin_brains.open_brain(bid, prov, custom_url=custom_url or None)
                 elif act == "open_chrome":
-                    ctrl.use_builtin_ai = False
+                    ctrl.use_builtin_by_brain[bid] = False
+                    ctrl.use_builtin_ai = any(ctrl.use_builtin_by_brain.values())
                     pkey = prov or ctrl.builtin_brains.providers.get(bid, "gemini")
                     if pkey == "custom" and custom_url.startswith(("http://", "https://")):
                         label, url = "Custom AI", custom_url
@@ -2059,13 +2081,25 @@ def make_handler(ctrl: BodyController):
                     open_url_in_chrome(url)
                     ctrl.add_event(
                         "AI_WINDOW",
-                        f"Opened {label} in Chrome. Ensure HINA Bridge is loaded in chrome://extensions ({ext_dir}) and refresh that AI tab.",
+                        f"Opened {label} in Chrome for {bid.upper()}. Ensure HINA Bridge is loaded ({ext_dir}), set extension role to {bid.upper()}, and refresh that AI tab.",
                     )
-                    self._send_json(200, {"ok": True, "use_builtin_ai": False, "extension_path": ext_dir, "url": url})
+                    self._send_json(200, {
+                        "ok": True,
+                        "use_builtin_ai": ctrl.use_builtin_ai,
+                        "use_builtin_b1": ctrl.is_builtin_enabled("brain-1"),
+                        "use_builtin_b2": ctrl.is_builtin_enabled("brain-2"),
+                        "extension_path": ext_dir,
+                        "url": url,
+                    })
                     return
                 elif act == "hide":
                     ctrl.builtin_brains.hide_brain(bid)
-                self._send_json(200, {"ok": True, "use_builtin_ai": ctrl.use_builtin_ai})
+                self._send_json(200, {
+                    "ok": True,
+                    "use_builtin_ai": ctrl.use_builtin_ai,
+                    "use_builtin_b1": ctrl.is_builtin_enabled("brain-1"),
+                    "use_builtin_b2": ctrl.is_builtin_enabled("brain-2"),
+                })
                 return
 
             if path == "/ui/poke":

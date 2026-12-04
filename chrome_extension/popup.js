@@ -19,23 +19,33 @@ const AI_HOSTS = [
   "meta.ai"
 ];
 
-chrome.storage.local.get(["brain_id"], (res) => {
-  brainSelect.value = res.brain_id || "brain-1";
-});
+chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+  const activeTab = tabs[0];
+  const tabKey = activeTab && activeTab.id ? String(activeTab.id) : null;
 
-brainSelect.addEventListener("change", () => {
-  chrome.storage.local.set({ brain_id: brainSelect.value }, () => {
-    msgEl.textContent = `Set role to ${brainSelect.value}.`;
+  chrome.storage.local.get(["brain_id", "tab_roles"], (res) => {
+    const map = res.tab_roles || {};
+    brainSelect.value = (tabKey && map[tabKey]) || res.brain_id || "brain-1";
   });
-});
 
-chrome.runtime.sendMessage({ type: "GET_STATUS" }, (resp) => {
-  if (resp && resp.ok) {
-    statusEl.textContent = `HINA App: Connected (${resp.brainId})`;
-    statusEl.classList.add("ok");
-  } else {
-    statusEl.textContent = "HINA App: Offline (launch HINA.exe or Launch_HINA.vbs)";
-  }
+  brainSelect.addEventListener("change", () => {
+    chrome.storage.local.get(["tab_roles"], (res) => {
+      const map = res.tab_roles || {};
+      if (tabKey) map[tabKey] = brainSelect.value;
+      chrome.storage.local.set({ tab_roles: map, brain_id: brainSelect.value }, () => {
+        msgEl.textContent = `Set this tab to ${brainSelect.value.toUpperCase()}.`;
+      });
+    });
+  });
+
+  chrome.runtime.sendMessage({ type: "GET_STATUS", tabId: activeTab ? activeTab.id : null }, (resp) => {
+    if (resp && resp.ok) {
+      statusEl.textContent = `HINA App: Connected (${resp.brainId.toUpperCase()})`;
+      statusEl.classList.add("ok");
+    } else {
+      statusEl.textContent = "HINA App: Offline (launch HINA.exe or Launch_HINA.vbs)";
+    }
+  });
 });
 
 document.getElementById("sendLatest").addEventListener("click", () => {

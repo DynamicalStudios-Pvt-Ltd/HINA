@@ -118,6 +118,14 @@
       max-width: 138px;
       overflow: hidden;
       text-overflow: ellipsis;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .brain-pill:hover {
+      color: var(--text);
+      border-color: var(--border-strong);
+      background: var(--surface-2);
     }
 
     @media (max-width: 1080px) {
@@ -133,16 +141,27 @@
       border-color: rgba(34, 197, 94, 0.35);
     }
 
+    .brain-pill.need-login {
+      color: #fde68a;
+      border-color: rgba(245, 158, 11, 0.45);
+    }
+
     .dot {
       width: 7px;
       height: 7px;
       border-radius: 50%;
       background: var(--dim);
+      flex-shrink: 0;
     }
 
     .brain-pill.online .dot {
       background: var(--green);
       box-shadow: 0 0 8px rgba(34, 197, 94, 0.8);
+    }
+
+    .brain-pill.need-login .dot {
+      background: #f59e0b;
+      box-shadow: 0 0 8px rgba(245, 158, 11, 0.75);
     }
 
     .icon-btn {
@@ -669,8 +688,8 @@
         <span class="tag-pill">AI Desktop Pilot</span>
       </div>
       <div class="header-right">
-        <div id="b1Pill" class="brain-pill"><span class="dot"></span><span id="b1Name">Brain 1</span></div>
-        <div id="b2Pill" class="brain-pill"><span class="dot"></span><span id="b2Name">Brain 2</span></div>
+        <button id="b1Pill" class="brain-pill" onclick="onBrainPillClick('brain-1')" title="Click to open or switch Brain 1"><span class="dot"></span><span id="b1Name">Brain 1</span></button>
+        <button id="b2Pill" class="brain-pill" onclick="onBrainPillClick('brain-2')" title="Click to open, sign in, or switch Brain 2"><span class="dot"></span><span id="b2Name">Brain 2</span></button>
         <button id="miniBtn" class="icon-btn hide-desktop" onclick="toggleMiniHud()" title="Compact corner HUD">Mini</button>
         <button id="pinBtn" class="icon-btn hide-desktop hide-mini" onclick="togglePinTop()" title="Always on top">Pin</button>
         <button class="icon-btn hide-desktop hide-mini" onclick="openModal('aiAppModal'); loadLlmBackends()" title="Built-in AI Windows, Ollama & Official APIs">AI App</button>
@@ -1027,9 +1046,12 @@
           <input id="builtinChk" type="checkbox" checked onchange="toggleBuiltinMode()" />
         </div>
         <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:8px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <div><strong>Brain 1 (Primary / Builder)</strong></div>
-            <div style="display:flex;gap:6px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div>
+              <strong>Brain 1 (Primary / Builder)</strong>
+              <div id="b1ModalStatus" style="color:var(--muted);font-size:11.5px;">Checking status...</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
               <select id="b1ProviderSel" class="field-input" onchange="onProviderSelectChange('brain-1')">
                 <option value="gemini">Gemini</option>
                 <option value="chatgpt">ChatGPT</option>
@@ -1042,42 +1064,38 @@
                 <option value="qwen">Qwen</option>
                 <option value="custom">Custom Chatbot URL...</option>
               </select>
-              <button class="icon-btn" onclick="openBuiltinBrain('brain-1')">Open / Sign In</button>
+              <button class="icon-btn" onclick="openBuiltinBrain('brain-1')">Open App</button>
+              <button class="icon-btn" onclick="openInChromeBridge('brain-1')" title="Use your signed-in Chrome browser for Brain 1">Chrome</button>
             </div>
           </div>
           <input id="b1CustomUrl" class="field-input" placeholder="https://poe.com/ or any web chatbot URL" style="display:none;" />
         </div>
         <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:8px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <div><strong>Brain 2 (Reviewer / Collaborator)</strong></div>
-            <div style="display:flex;gap:6px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div>
+              <strong>Brain 2 (Reviewer / Collaborator)</strong>
+              <div id="b2ModalStatus" style="color:var(--muted);font-size:11.5px;">Checking status...</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
               <select id="b2ProviderSel" class="field-input" onchange="onProviderSelectChange('brain-2')">
+                <option value="qwen">Qwen</option>
+                <option value="perplexity">Perplexity</option>
+                <option value="grok">Grok</option>
                 <option value="claude">Claude</option>
                 <option value="chatgpt">ChatGPT</option>
-                <option value="grok">Grok</option>
                 <option value="gemini">Gemini</option>
                 <option value="deepseek">DeepSeek</option>
-                <option value="perplexity">Perplexity</option>
                 <option value="copilot">Copilot</option>
                 <option value="mistral">Le Chat</option>
-                <option value="qwen">Qwen</option>
                 <option value="custom">Custom Chatbot URL...</option>
               </select>
-              <button class="icon-btn" onclick="openBuiltinBrain('brain-2')">Open / Sign In</button>
+              <button class="icon-btn" onclick="openBuiltinBrain('brain-2')">Open App</button>
+              <button class="icon-btn" onclick="openInChromeBridge('brain-2')" title="Use Chrome for Brain 2 (keeps Brain 1 separate)">Chrome</button>
             </div>
           </div>
           <input id="b2CustomUrl" class="field-input" placeholder="https://huggingface.co/chat/ or any web chatbot URL" style="display:none;" />
         </div>
-        <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:8px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <div>
-              <strong>Use Regular Chrome Instead</strong>
-              <div style="color:var(--muted);font-size:12px;">Best if Google/email login blocks embedded browser</div>
-            </div>
-            <button class="icon-btn" onclick="openInChromeBridge()">Open in Chrome</button>
-          </div>
-          <div id="chromeBridgeInfo" style="display:none;color:var(--muted);font-size:12px;line-height:1.45;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:8px;"></div>
-        </div>
+        <div id="chromeBridgeInfo" style="display:none;color:var(--muted);font-size:12px;line-height:1.45;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:8px;"></div>
         <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:8px;border-top:1px solid var(--border);padding-top:10px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
             <div>
@@ -1376,10 +1394,25 @@
       await pushSettings();
     }
 
+    let lastBrain1Online = false;
+    let lastBrain2Online = false;
+
+    function onBrainPillClick(brainId) {
+      openModal("aiAppModal");
+      loadLlmBackends();
+      const sel = document.getElementById(brainId === "brain-2" ? "b2ProviderSel" : "b1ProviderSel");
+      if (sel) sel.focus();
+    }
+
     async function toggleDualBrain() {
       dualBrain = !dualBrain;
       document.getElementById("dualBtn").classList.toggle("active", dualBrain);
       await pushSettings();
+      if (dualBrain && !lastBrain2Online) {
+        onBrainPillClick("brain-2");
+        hinaOverrideUntil = Date.now() + 4000;
+        setHinaVisual("curious", false, "Brain 2 isn't signed in yet—open it here or switch to Qwen/Ollama!", "curious");
+      }
     }
 
     async function stopAll() { await api("/ui/stop", "POST", {}); }
@@ -1908,18 +1941,21 @@
       await api("/ui/ai_window", "POST", { action: "mode", use_builtin_ai });
     }
 
-    async function openInChromeBridge() {
-      const provider = document.getElementById("b1ProviderSel").value;
-      const custom_url = provider === "custom" ? document.getElementById("b1CustomUrl").value.trim() : "";
-      const res = await api("/ui/ai_window", "POST", { action: "open_chrome", brain_id: "brain-1", provider, custom_url });
-      document.getElementById("builtinChk").checked = false;
+    async function openInChromeBridge(brainId = "brain-1") {
+      const isB2 = brainId === "brain-2";
+      const provider = document.getElementById(isB2 ? "b2ProviderSel" : "b1ProviderSel").value;
+      const custom_url = provider === "custom" ? document.getElementById(isB2 ? "b2CustomUrl" : "b1CustomUrl").value.trim() : "";
+      const res = await api("/ui/ai_window", "POST", { action: "open_chrome", brain_id: brainId, provider, custom_url });
+      if (res && typeof res.use_builtin_ai === "boolean") {
+        document.getElementById("builtinChk").checked = res.use_builtin_ai;
+      }
       const info = document.getElementById("chromeBridgeInfo");
       const extPath = (res && res.extension_path) || "chrome_extension";
       if (navigator.clipboard && res && res.extension_path) {
         try { await navigator.clipboard.writeText(res.extension_path); } catch (_e) {}
       }
       info.style.display = "block";
-      info.innerHTML = `Opened <strong>${escapeHtml(provider)}</strong> in Chrome &amp; copied extension path:<br><code style="color:#fff;user-select:all;">${escapeHtml(extPath)}</code><br>One-time setup: open <code>chrome://extensions</code> → Developer mode → <strong>Load unpacked</strong> → paste that path → refresh your AI tab.`;
+      info.innerHTML = `Opened <strong>${escapeHtml(provider)}</strong> in Chrome for <strong>${brainId.toUpperCase()}</strong> &amp; copied extension path:<br><code style="color:#fff;user-select:all;">${escapeHtml(extPath)}</code><br>If connecting Brain 2 via Chrome, open the <strong>HINA Bridge</strong> extension icon and switch Role to <strong>Brain 2</strong>.`;
     }
 
     async function pokeHina() {
@@ -1951,10 +1987,34 @@
       try {
         const res = await api(`/ui/state?since=${lastEventId}`);
         document.getElementById("statusText").textContent = res.status || "Idle";
-        document.getElementById("b1Pill").classList.toggle("online", Boolean(res.brain1_online));
-        document.getElementById("b2Pill").classList.toggle("online", Boolean(res.brain2_online));
-        document.getElementById("b1Name").textContent = res.brain1_online && res.brain1_provider ? `Brain 1 · ${res.brain1_provider}` : "Brain 1";
-        document.getElementById("b2Name").textContent = res.brain2_online && res.brain2_provider ? `Brain 2 · ${res.brain2_provider}` : "Brain 2";
+        lastBrain1Online = Boolean(res.brain1_online);
+        lastBrain2Online = Boolean(res.brain2_online);
+        const b1Pill = document.getElementById("b1Pill");
+        const b2Pill = document.getElementById("b2Pill");
+        b1Pill.classList.toggle("online", lastBrain1Online);
+        b1Pill.classList.toggle("need-login", !lastBrain1Online && Boolean(res.brain1_need_login));
+        b2Pill.classList.toggle("online", lastBrain2Online);
+        b2Pill.classList.toggle("need-login", !lastBrain2Online && Boolean(res.brain2_need_login));
+
+        const b1Name = lastBrain1Online && res.brain1_provider
+          ? `Brain 1 · ${res.brain1_provider}`
+          : (res.brain1_need_login ? "Brain 1 · Sign In" : "Brain 1");
+        const b2Name = lastBrain2Online && res.brain2_provider
+          ? `Brain 2 · ${res.brain2_provider}`
+          : (res.brain2_need_login ? "Brain 2 · Sign In" : "Brain 2 · Start");
+        document.getElementById("b1Name").textContent = b1Name;
+        document.getElementById("b2Name").textContent = b2Name;
+
+        const b1Ms = document.getElementById("b1ModalStatus");
+        const b2Ms = document.getElementById("b2ModalStatus");
+        if (b1Ms) {
+          b1Ms.textContent = lastBrain1Online ? `Online · ${res.brain1_provider || "Ready"}` : (res.brain1_need_login ? "Sign-in required — click Open App or Chrome" : "Offline — click Open App, Chrome, or switch backend");
+          b1Ms.style.color = lastBrain1Online ? "#4ade80" : (res.brain1_need_login ? "#fbbf24" : "var(--muted)");
+        }
+        if (b2Ms) {
+          b2Ms.textContent = lastBrain2Online ? `Online · ${res.brain2_provider || "Ready"}` : (res.brain2_need_login ? "Sign-in required — click Open App or Chrome" : "Offline — click Open App, Chrome, or switch backend");
+          b2Ms.style.color = lastBrain2Online ? "#4ade80" : (res.brain2_need_login ? "#fbbf24" : "var(--muted)");
+        }
         if (!document.getElementById("settingsModal").classList.contains("open")) {
           document.getElementById("startupChk").checked = Boolean(res.startup_enabled);
           document.getElementById("animeChk").checked = Boolean(res.anime_companion);

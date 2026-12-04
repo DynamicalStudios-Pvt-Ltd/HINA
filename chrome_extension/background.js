@@ -1,7 +1,11 @@
 const BODY_URL = "http://127.0.0.1:8765";
 
-async function getBrainId() {
-  const res = await chrome.storage.local.get(["brain_id"]);
+async function getBrainId(tabId = null) {
+  const res = await chrome.storage.local.get(["brain_id", "tab_roles"]);
+  const map = res.tab_roles || {};
+  if (tabId !== null && tabId !== undefined && map[String(tabId)]) {
+    return map[String(tabId)];
+  }
   return res.brain_id || "brain-1";
 }
 
@@ -178,9 +182,10 @@ setInterval(async () => {
   } catch (_e) {}
 }, 1500);
 
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  const senderTabId = (sender && sender.tab && sender.tab.id) ?? msg.tabId ?? null;
   if (msg.type === "GET_STATUS") {
-    getBrainId().then((brainId) => {
+    getBrainId(senderTabId).then((brainId) => {
       fetchJson(`/status?brain_id=${encodeURIComponent(brainId)}`)
         .then((data) => sendResponse({ ok: true, data, brainId }))
         .catch((err) => sendResponse({ ok: false, error: err.message, brainId }));
@@ -189,7 +194,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   }
 
   if (msg.type === "NEXT_PROMPT") {
-    getBrainId().then((brainId) => {
+    getBrainId(senderTabId).then((brainId) => {
       const prov = encodeURIComponent(msg.provider || "WebAI");
       const ready = msg.ready === false ? 0 : 1;
       fetchJson(`/extension/next_prompt?brain_id=${encodeURIComponent(brainId)}&provider=${prov}&ready=${ready}`)
@@ -200,7 +205,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   }
 
   if (msg.type === "SEND_ACTION") {
-    getBrainId().then((brainId) => {
+    getBrainId(senderTabId).then((brainId) => {
       fetchJson("/extension/action", {
         method: "POST",
         body: JSON.stringify({ text: msg.text, brain_id: brainId, provider: msg.provider || "WebAI" })

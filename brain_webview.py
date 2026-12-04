@@ -178,10 +178,11 @@ class BuiltInBrainManager:
         self.ctrl = ctrl
         self.extract_json = extract_json_fn
         self.windows: dict[str, object] = {}
-        self.providers: dict[str, str] = {"brain-1": "gemini", "brain-2": "claude"}
+        self.providers: dict[str, str] = {"brain-1": "gemini", "brain-2": "qwen"}
         self.custom_urls: dict[str, str] = {}
         self.visible: dict[str, bool] = {"brain-1": False, "brain-2": False}
         self.ready_flags: dict[str, bool] = {"brain-1": False, "brain-2": False}
+        self.login_needed: dict[str, bool] = {"brain-1": False, "brain-2": False}
         self.waiting: dict[str, dict] = {}
         self._configured: set[str] = set()
         self._warned_secure_err: set[str] = set()
@@ -189,7 +190,7 @@ class BuiltInBrainManager:
         self._started = False
 
     def create_initial_windows(self):
-        for bid, pkey in (("brain-1", "gemini"), ("brain-2", "claude")):
+        for bid, pkey in (("brain-1", "gemini"), ("brain-2", "qwen")):
             label, url = AI_URLS[pkey]
             win = webview.create_window(
                 f"HINA · {bid.upper()} ({label})",
@@ -288,10 +289,9 @@ class BuiltInBrainManager:
         while not self.quitting:
             time.sleep(0.6)
             for bid, win in list(self.windows.items()):
-                if not self.ctrl.use_builtin_ai:
+                if not self.ctrl.is_builtin_enabled(bid):
                     self.ready_flags[bid] = False
-                    continue
-                if bid == "brain-2" and not self.ctrl.dual_brain and not self.visible.get(bid):
+                    self.login_needed[bid] = False
                     continue
                 try:
                     self._configure_window(bid, win)
@@ -305,12 +305,13 @@ class BuiltInBrainManager:
                     has_secure_err = bool(st.get("hasSecureErr"))
                     ready = bool(st.get("ready"))
                     self.ready_flags[bid] = ready and not needs_login
+                    self.login_needed[bid] = bool((is_auth or needs_login) and not ready)
 
                     if has_secure_err and bid not in self._warned_secure_err:
                         self._warned_secure_err.add(bid)
                         self.ctrl.add_event(
                             "AUTH",
-                            "Google blocked sign-in inside the embedded browser window. Click 'AI App -> Open in Chrome + Copy Extension' to connect using your signed-in Chrome browser instead!",
+                            "Google blocked sign-in inside the embedded browser window. Click 'AI App -> Open in Chrome' to connect using your signed-in Chrome browser instead!",
                         )
                     elif not has_secure_err:
                         self._warned_secure_err.discard(bid)
