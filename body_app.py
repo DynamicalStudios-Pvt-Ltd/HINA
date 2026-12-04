@@ -52,6 +52,7 @@ import mcp_client
 import memory_store
 import pc_tools
 import plugin_loader
+import prompt_router
 import selector_memory
 import telegram_bridge
 import updater
@@ -251,114 +252,46 @@ def build_brain_prompt(
     role: str = "single",
     mode_profile: str = "pilot",
     anime_companion: bool = True,
+    has_screen: bool = False,
 ) -> str:
-    """Wrap a user command in the Brain-Body JSON protocol prompt with Hermes-style adaptive memory."""
+    """Wrap a user command in a lean task-matched Brain-Body JSON prompt with Hermes-style adaptive memory."""
+    prompt, _ = _compose_routed_prompt(
+        user_request,
+        role=role,
+        mode_profile=mode_profile,
+        anime_companion=anime_companion,
+        has_screen=has_screen,
+    )
+    return prompt
+
+
+def _compose_routed_prompt(
+    user_request: str,
+    role: str = "single",
+    mode_profile: str = "pilot",
+    anime_companion: bool = True,
+    has_screen: bool = False,
+) -> tuple[str, str]:
     notes = {k: v for k, v in memory_store.get_notes().items() if not k.startswith("_")}
     skills = memory_store.get_skills()
     adaptive = memory_store.get_adaptive_profile_summary()
     custom_prompt = memory_store.get_custom_prompt()
     plugins_sec = plugin_loader.get_plugin_prompt_section(PLUGINS_DIR)
     mcp_sec = mcp_client.McpManager().get_prompt_summary()
-
-    mem_parts = []
-    if adaptive:
-        mem_parts.append(adaptive)
-    if notes:
-        mem_parts.append(f"Saved User Memory: {json.dumps(notes)}")
-    if skills:
-        mem_parts.append(f"Learned Skills: {json.dumps(list(skills.keys()))}")
-    if plugins_sec:
-        mem_parts.append(plugins_sec)
-    if mcp_sec:
-        mem_parts.append(mcp_sec)
-    mem_snippet = ("\n" + "\n".join(mem_parts)) if mem_parts else ""
-    custom_snippet = f"\nCustom User Instructions (follow strictly): {custom_prompt}" if custom_prompt else ""
-
-    mode_line = MODE_GUIDANCE.get(mode_profile, MODE_GUIDANCE["pilot"])
-    persona_line = (
-        " Speak in 'say' as Hina: an expressive, witty, charming anime companion who adapts to the user's style "
-        "and includes an appropriate 'emotion' (`happy`, `excited`, `smug`, `curious`, `shy`, `proud`, `sleepy`, `clumsy`)."
-        if anime_companion
-        else ""
+    return prompt_router.compose_brain_prompt(
+        user_request,
+        role=role,
+        mode_profile=mode_profile,
+        anime_companion=anime_companion,
+        mode_guidance=MODE_GUIDANCE,
+        notes=notes,
+        skills=skills,
+        adaptive=adaptive,
+        custom_prompt=custom_prompt,
+        plugins_sec=plugins_sec,
+        mcp_sec=mcp_sec,
+        has_screen=has_screen,
     )
-    role_line = (
-        "You are BRAIN-1 (Builder). Write clean code, save files, and run real tests via Body tools."
-        if role == "builder"
-        else (
-            "You are BRAIN-2 (Reviewer). Inspect the code and run real tests via Body tools. "
-            "In your final 'done' reply, set \"approved\": true ONLY if everything works cleanly, "
-            "or \"approved\": false with exact bugs/improvements in \"say\"."
-            if role == "reviewer"
-            else f"You are the BRAIN controlling my Windows PC (and Android via ADB) through Hina. {mode_line}"
-        )
-    ) + persona_line
-
-    return f"""{role_line}{custom_snippet}{mem_snippet}
-When given a task or message, decide the next action or reply cleanly. Even for simple greetings like "hi", reply with a single JSON block using `"tool": "done"` and your warm response in `"say"` (or normal conversational text).
-
-```json
-{{
-  "tool": "run_powershell | open_app | open_url | quick_app | list_dir | search_files | search_in_files | read_file | write_file | undo_last_edit | recycle_path | organize_folder | download_file | system_stats | list_processes | kill_process | pc_power | set_brightness | windows_notify | git_tool | manage_window | media_control | get_ui_tree | screen_diff | screenshot | ocr_screen | click_element | bg_click_element | bg_type_element | mouse_click | type_text | hotkey | scroll | browser_tab | android_adb | hidden_desktop_run | spawn_subagents | mcp_list_tools | mcp_call_tool | clipboard_get | clipboard_set | clipboard_history | save_memory | learn_preference | save_routine | save_skill | search_memory | schedule_task | watch_folder | <any_loaded_plugin> | done",
-  "emotion": "happy | excited | smug | curious | shy | proud | sleepy | clumsy",
-  "args": {{
-    "command": "PowerShell command or task prompt (for run_powershell, schedule_task, watch_folder)",
-    "app_name": "chrome | vscode | notepad | explorer | terminal | calc | settings | taskmgr (for open_app)",
-    "target": "youtube | whatsapp | spotify | gmail (for quick_app) | process name/PID (kill_process)",
-    "query": "Search query, memory query, or tab match",
-    "url": "https://... (for open_url, download_file, or browser_tab)",
-    "path": "File, folder, repo, or APK path",
-    "pattern": "Filename pattern like *.pdf (for search_files / search_in_files / watch_folder)",
-    "content": "Text content (for write_file or clipboard_set)",
-    "append": false,
-    "action": "focus | snap | close | list | minimize_all (manage_window) | mute | volume_up | volume_down | play_pause | next | prev | stop (media_control) | lock_screen | sleep | display_off | empty_recycle_bin | battery_wifi (pc_power) | status | diff | log | checkpoint (git_tool) | list_tabs | open_tab | switch_tab | read_active_tab | tab_dom_links | tab_dom_click | tab_dom_type | tab_dom_scroll (browser_tab) | devices | tap | swipe | text | key | open_app | install_apk | screenshot (android_adb)",
-    "title": "Window title match or notification title",
-    "message": "Commit message or notification text",
-    "level": 70,
-    "mode": "left | right | maximize | minimize (for manage_window snap)",
-    "selector": "CSS selector (optional for browser_tab tab_dom_click/type)",
-    "package": "Android package e.g. com.whatsapp (for android_adb open_app)",
-    "keycode": "KEYCODE_HOME | KEYCODE_BACK (for android_adb key)",
-    "steps": 1,
-    "active_window_only": false,
-    "annotate_ui": true,
-    "share_with_gemini": true,
-    "element_id": 1,
-    "x": 500,
-    "y": 500,
-    "x2": 500,
-    "y2": 400,
-    "button": "left | right | double",
-    "text": "Text to type (for type_text, bg_type_element, tab_dom_type, android_adb text)",
-    "press_enter": false,
-    "keys": ["ctrl", "c"],
-    "amount": -300,
-    "key": "Memory, routine, or skill name",
-    "value": "Memory value, learned user preference, or skill recipe",
-    "target_label": "Visible button/control text for SQLite + OCR self-healing fallback",
-    "region": [0, 0, 800, 600],
-    "desktop_name": "HINA_WorkerDesktop (for hidden_desktop_run)",
-    "subtasks": [{{"name": "worker-1", "tool": "system_stats", "args": {{}}}}],
-    "server": "MCP server name (for mcp_list_tools / mcp_call_tool)",
-    "tool_name": "MCP tool name (for mcp_call_tool)",
-    "arguments": {{}},
-    "delay_seconds": 60,
-    "repeat_seconds": 0,
-    "daily_time": "09:00"
-  }},
-  "approved": true,
-  "say": "Short, natural Hina reply or progress update"
-}}
-```
-
-Rules:
-- Only include the relevant key(s) inside "args" (and include "approved" when reviewing).
-- Use `learn_preference` whenever you discover a user preference, habit, name, favorite stack, or workflow rule so Hina adapts automatically over time.
-- Prefer `get_ui_tree` first for Windows UI inspection (instant structured accessibility tree with zero screenshot overhead), use `screen_diff` when checking changed bounding boxes, and fall back to `screenshot` only when full visual context is needed.
-- Always pass `target_label` alongside `element_id` when clicking/acting on UI elements so HINA can self-heal via WinRT OCR + SQLite if layouts shift.
-- Use `spawn_subagents` to run 2-4 independent tool or sub-LLM tasks concurrently rather than one slow sequential chain.
-- After each BODY EXECUTION RESULT, keep going until the whole task is done, then reply with `"tool": "done"` and your final summary in `"say"`.
-
-My Request: {user_request}"""
 
 
 def extract_action_json(text: str) -> dict | None:
@@ -413,6 +346,7 @@ class BodyController:
 
         # Settings
         self.dual_brain: bool = False
+        self.active_pack: str = "system"
         self.max_rounds: int = 4
         self.confirm: bool = False
         self.tts_enabled: bool = True
@@ -846,9 +780,14 @@ class BodyController:
 
         self.set_mascot_state("thinking", "curious")
         learned = memory_store.learn_from_message(user_cmd)
-        prompt = build_brain_prompt(user_cmd, role=role, mode_profile=profile, anime_companion=anime)
+        prompt, pack = _compose_routed_prompt(user_cmd, role=role, mode_profile=profile, anime_companion=anime)
+        with self.lock:
+            self.active_pack = pack
+        if pack == "chat" and role == "builder":
+            # Keep quick chat single-turn without redundant Brain 2 review round
+            prompt, pack = _compose_routed_prompt(user_cmd, role="single", mode_profile=profile, anime_companion=anime)
         pyperclip.copy(prompt)
-        self.set_prompt(prompt, "Queued for Brain 1...", brain_id="brain-1")
+        self.set_prompt(prompt, f"Queued [{pack}] for Brain 1...", brain_id="brain-1")
         self.add_event("USER", user_cmd)
         if learned:
             self.add_event("LEARNED", f"Remembered preference: {learned}")
@@ -870,10 +809,16 @@ class BodyController:
         extra = f"\n\nDetected UI Elements:\n{legend}" if legend else ""
         role = "builder" if self.dual_brain else "single"
         self.set_mascot_state("thinking", "scanning", "screenshot")
-        prompt = build_brain_prompt(
-            user_cmd + extra, role=role, mode_profile=self.mode_profile, anime_companion=self.anime_companion
+        prompt, pack = _compose_routed_prompt(
+            user_cmd + extra,
+            role=role,
+            mode_profile=self.mode_profile,
+            anime_companion=self.anime_companion,
+            has_screen=True,
         )
-        self.set_prompt(prompt, "Sending screen + prompt...", image_b64=b64, brain_id="brain-1")
+        with self.lock:
+            self.active_pack = pack
+        self.set_prompt(prompt, f"Sending screen [{pack}] + prompt...", image_b64=b64, brain_id="brain-1")
         img_url = f"/screenshots/{os.path.basename(path)}"
         self.add_event("USER+SCREEN", user_cmd, image_url=img_url)
         if self.auto_popup:
@@ -970,7 +915,7 @@ class BodyController:
             self.speak(say)
 
         if tool == "done":
-            if self.dual_brain:
+            if self.dual_brain and self.active_pack != "chat":
                 self._handle_dual_brain_handoff(brain_id, action)
                 return
             with self.lock:
@@ -1034,6 +979,8 @@ class BodyController:
                 "Inspect the files / run tests using Body tools, then reply with 'tool': 'done', "
                 "\"approved\": true/false, and concrete feedback in \"say\"."
             )
+            if say:
+                self.add_event("ACTION", say)
             prompt = build_brain_prompt(review_req, role="reviewer")
             self.set_prompt(prompt, f"Round {rnd}: Handing off to Brain 2...", brain_id="brain-2")
             self.add_event("HANDOFF", f"Round {rnd}/{max_rounds}: Brain 1 -> Brain 2 (Reviewer)")
@@ -1077,9 +1024,8 @@ class BodyController:
 
         steer = self.consume_steer_notes()
         followup = (
-            f"BODY EXECUTION RESULT (tool={tool}):\n"
-            f"```\n{result_text}\n```{steer}\n"
-            "Decide the next action JSON, or reply with 'tool': 'done' and your final answer in 'say'."
+            f"BODY RESULT ({tool}):\n```\n{result_text}\n```{steer}\n"
+            "Return ONLY the next JSON action (combine steps where possible) or 'tool': 'done' with your final 'say'."
         )
         pyperclip.copy(followup)
         self.set_prompt(
