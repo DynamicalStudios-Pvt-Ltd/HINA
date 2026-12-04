@@ -1460,13 +1460,19 @@ class BodyController:
     def show_window(self):
         if not self.window:
             return
-        self.window.show()
+        already_visible = self.window_visible
+        if not already_visible:
+            self.window.show()
         self.window_visible = True
         apply_pure_black_titlebar("HINA")
         try:
             hwnd = ctypes.windll.user32.FindWindowW(None, "HINA")
             if hwnd:
-                ctypes.windll.user32.ShowWindow(hwnd, 9)
+                if ctypes.windll.user32.IsIconic(hwnd):
+                    # Restore only if minimized; keep maximized state intact
+                    ctypes.windll.user32.ShowWindow(hwnd, 9)
+                elif not already_visible:
+                    ctypes.windll.user32.ShowWindow(hwnd, 5)
                 ctypes.windll.user32.SetForegroundWindow(hwnd)
         except Exception:
             pass
@@ -1481,13 +1487,17 @@ class BodyController:
             self.show_window()
 
     def apply_window_mode(self, mini_hud: bool | None = None, on_top: bool | None = None):
+        prev_mini = self.mini_hud
         if mini_hud is not None:
-            self.mini_hud = mini_hud
+            self.mini_hud = bool(mini_hud)
         if on_top is not None:
-            self.on_top = on_top
+            self.on_top = bool(on_top)
         if not self.window:
             return
         self.window.on_top = bool(self.on_top or self.mini_hud)
+        # Only resize/reposition when the user actually toggles Mini HUD mode
+        if mini_hud is None or self.mini_hud == prev_mini:
+            return
         user32 = ctypes.windll.user32
         sw = user32.GetSystemMetrics(0)
         sh = user32.GetSystemMetrics(1)
