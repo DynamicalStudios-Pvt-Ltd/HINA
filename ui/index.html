@@ -35,14 +35,202 @@
       overflow: hidden;
     }
 
-    .app {
+    .shell {
+      display: flex;
+      height: 100vh;
+      height: 100dvh;
+      width: 100%;
+      background: #000000;
+      overflow: hidden;
+    }
+
+    .sidebar {
+      width: 238px;
+      flex-shrink: 0;
+      background: #070709;
+      border-right: 1px solid var(--border);
       display: flex;
       flex-direction: column;
+      transition: width 0.2s ease, opacity 0.2s ease;
+      overflow: hidden;
+      z-index: 60;
+    }
+
+    body.sidebar-collapsed .sidebar {
+      width: 0;
+      border-right: none;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .sb-top {
+      padding: 12px 10px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .sb-new-btn {
+      width: 100%;
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      padding: 8px 11px;
+      font-size: 12.5px;
+      font-weight: 550;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .sb-new-btn:hover { background: rgba(255, 255, 255, 0.1); }
+
+    .sb-nav {
+      padding: 4px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .sb-item {
+      width: 100%;
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 12.5px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      cursor: pointer;
+      text-align: left;
+      white-space: nowrap;
+      transition: all 0.12s ease;
+    }
+    .sb-item:hover {
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+    }
+
+    .sb-section-label {
+      padding: 12px 14px 5px;
+      font-size: 10.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--dim);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .sb-chats {
+      flex: 1;
+      overflow-y: auto;
+      padding: 0 10px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .sb-chats::-webkit-scrollbar { width: 4px; }
+    .sb-chats::-webkit-scrollbar-thumb { background: #1e1e24; border-radius: 999px; }
+
+    .sb-chat-row {
+      display: flex;
+      align-items: center;
+      border-radius: 8px;
+      transition: background 0.12s ease;
+    }
+    .sb-chat-row:hover { background: rgba(255, 255, 255, 0.06); }
+    .sb-chat-row.active { background: rgba(167, 139, 250, 0.13); }
+
+    .sb-chat-btn {
+      flex: 1;
+      min-width: 0;
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 6px 9px;
+      font-size: 12px;
+      text-align: left;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .sb-chat-row.active .sb-chat-btn,
+    .sb-chat-row:hover .sb-chat-btn { color: var(--text); }
+
+    .sb-chat-del {
+      background: transparent;
+      border: none;
+      color: var(--dim);
+      font-size: 12px;
+      padding: 4px 7px;
+      cursor: pointer;
+      opacity: 0;
+    }
+    .sb-chat-row:hover .sb-chat-del { opacity: 1; }
+    .sb-chat-del:hover { color: var(--red); }
+
+    .sb-footer {
+      padding: 8px 10px 10px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .sb-user-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 8px;
+      border-radius: 8px;
+      font-size: 12px;
+      color: var(--text);
+    }
+
+    .sb-avatar {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #6366f1, #a855f7);
+      display: grid;
+      place-items: center;
+      font-size: 11px;
+      font-weight: 700;
+      color: #fff;
+      flex-shrink: 0;
+    }
+
+    .app {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-width: 0;
       height: 100vh;
       height: 100dvh;
       background:
         radial-gradient(60% 35% at 50% 0%, rgba(255, 255, 255, 0.035), transparent 70%),
         #000000;
+    }
+
+    body.mini-hud .sidebar { display: none; }
+
+    @media (max-width: 760px) {
+      .sidebar {
+        position: fixed;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        box-shadow: 12px 0 36px rgba(0, 0, 0, 0.85);
+      }
+      body.sidebar-collapsed .sidebar { width: 0; }
     }
 
     header {
@@ -589,7 +777,7 @@
 
     /* Interactive 3D Anime Companion Stage (Hina) */
     .hina-stage {
-      position: fixed;
+      position: absolute;
       left: 0;
       right: 0;
       bottom: 112px;
@@ -680,56 +868,89 @@
   </style>
 </head>
 <body>
-  <div class="app">
-    <header>
-      <div class="brand">
-        <div class="logo"></div>
-        <span>HINA</span>
-        <span class="tag-pill">AI Desktop Pilot</span>
+  <div class="shell">
+    <aside id="sidebar" class="sidebar">
+      <div class="sb-top">
+        <button class="sb-new-btn" onclick="startNewChat()">
+          <span>＋</span>
+          <span>New Conversation</span>
+        </button>
       </div>
-      <div class="header-right">
-        <button id="b1Pill" class="brain-pill" onclick="onBrainPillClick('brain-1')" title="Click to open or switch Brain 1"><span class="dot"></span><span id="b1Name">Brain 1</span></button>
-        <button id="b2Pill" class="brain-pill" onclick="onBrainPillClick('brain-2')" title="Click to open, sign in, or switch Brain 2"><span class="dot"></span><span id="b2Name">Brain 2</span></button>
-        <button id="miniBtn" class="icon-btn hide-desktop" onclick="toggleMiniHud()" title="Compact corner HUD">Mini</button>
-        <button id="pinBtn" class="icon-btn hide-desktop hide-mini" onclick="togglePinTop()" title="Always on top">Pin</button>
-        <button class="icon-btn hide-desktop hide-mini" onclick="openModal('aiAppModal'); loadLlmBackends()" title="Built-in AI Windows, Ollama & Official APIs">AI App</button>
-        <button class="icon-btn hide-mini" onclick="openModal('liveModal'); startLiveView()" title="Live clickable remote screen">Live</button>
-        <button id="hinaBtn" class="icon-btn active hide-mini" onclick="toggleHina()" title="Show/hide Hina companion">Hina</button>
-        <button id="phoneBtn" class="icon-btn hide-desktop hide-mini" onclick="openModal('phoneModal'); loadRemoteInfo()">Phone</button>
-        <button class="icon-btn hide-mini" onclick="openModal('schedulesModal'); loadSchedules()">Cron</button>
-        <button class="icon-btn hide-mini" onclick="openModal('routinesModal'); loadRoutines()">Routines</button>
-        <button class="icon-btn hide-mini" onclick="undoLastEdit()" title="Undo last AI file edit">Undo</button>
-        <button class="icon-btn hide-mini" onclick="openModal('historyModal'); loadHistory()">History</button>
-        <button class="icon-btn hide-mini" onclick="openModal('settingsModal'); loadPreferences()">Settings</button>
-        <button class="icon-btn hide-desktop" onclick="hideWindow()" title="Alt+Space">Hide</button>
-      </div>
-    </header>
 
-    <main id="mainScroll">
-      <div id="hero" class="hero">
-        <h1>Meet HINA. Control everything.</h1>
-        <p>PC + Chrome + Android ADB · Press <kbd>Alt+Space</kbd> on PC or add to your phone home screen</p>
-        <div class="quick-grid">
-          <button class="quick-card" onclick="quickSend('Check CPU, RAM, and free disk space on all drives')">
-            <strong>System &amp; Drive Health</strong>
-            <span>Inspect CPU, memory, and C/D free space</span>
-          </button>
-          <button class="quick-card" onclick="shareScreen('Look at my current screen and help me with what is open')">
-            <strong>See My PC Screen</strong>
-            <span>Capture UI-tagged screenshot for your AI Brain</span>
-          </button>
-          <button class="quick-card" onclick="quickSend('Read my active Chrome tab and summarize it briefly')">
-            <strong>Read Active Chrome Tab</strong>
-            <span>Grab text from your current webpage</span>
-          </button>
-          <button class="quick-card" onclick="quickSend('Check connected Android devices via ADB and report status')">
-            <strong>Android Phone (ADB)</strong>
-            <span>Check connected phone &amp; control via USB/Wi-Fi</span>
-          </button>
+      <div class="sb-nav">
+        <button class="sb-item" onclick="openModal('aiAppModal'); loadLlmBackends()"><span>⚡</span><span>AI Brains &amp; Ollama</span></button>
+        <button class="sb-item" onclick="openModal('schedulesModal'); loadSchedules()"><span>🕒</span><span>Automations &amp; Cron</span></button>
+        <button class="sb-item" onclick="openModal('routinesModal'); loadRoutines()"><span>📦</span><span>Routines &amp; Macros</span></button>
+        <button class="sb-item" onclick="openEcosystemModal()"><span>🧩</span><span>Plugins, MCP &amp; Workers</span></button>
+        <button class="sb-item hide-desktop" onclick="openModal('phoneModal'); loadRemoteInfo()"><span>📱</span><span>Phone Remote &amp; Bot</span></button>
+      </div>
+
+      <div class="sb-section-label">
+        <span>Chats &amp; History</span>
+        <button onclick="openModal('historyModal'); loadHistory()" style="background:none;border:none;color:var(--muted);font-size:10.5px;cursor:pointer;">All</button>
+      </div>
+      <div id="sbChatList" class="sb-chats"></div>
+
+      <div class="sb-footer">
+        <button class="sb-item" onclick="openModal('settingsModal'); loadPreferences()"><span>⚙</span><span>Settings &amp; Persona</span></button>
+        <div class="sb-user-row">
+          <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+            <div class="sb-avatar">D</div>
+            <div style="min-width:0;">
+              <div style="font-weight:600;font-size:12px;">Dynamic</div>
+              <div style="font-size:10.5px;color:var(--muted);">HINA v2.0 Bridge</div>
+            </div>
+          </div>
+          <button class="icon-btn hide-desktop" onclick="toggleDesktopPet()" title="Toggle Transparent Desktop Companion">Pet</button>
         </div>
       </div>
-      <div id="stream" class="stream"></div>
-    </main>
+    </aside>
+
+    <div class="app">
+      <header>
+        <div class="brand">
+          <button class="icon-btn" onclick="toggleSidebar()" title="Toggle Sidebar" style="padding:4px 7px;">◧</button>
+          <div class="logo"></div>
+          <span>HINA</span>
+          <span class="tag-pill">Bridge Agent</span>
+        </div>
+        <div class="header-right">
+          <button id="b1Pill" class="brain-pill" onclick="onBrainPillClick('brain-1')" title="Click to open or switch Brain 1"><span class="dot"></span><span id="b1Name">Brain 1</span></button>
+          <button id="b2Pill" class="brain-pill" onclick="onBrainPillClick('brain-2')" title="Click to open, sign in, or switch Brain 2"><span class="dot"></span><span id="b2Name">Brain 2</span></button>
+          <button class="icon-btn hide-mini" onclick="openModal('liveModal'); startLiveView()" title="Live clickable remote screen">Live</button>
+          <button id="hinaBtn" class="icon-btn active hide-mini" onclick="toggleHina()" title="Show/hide 3D Hina">Hina</button>
+          <button class="icon-btn hide-mini" onclick="undoLastEdit()" title="Undo last AI file edit">Undo</button>
+          <button id="miniBtn" class="icon-btn hide-desktop" onclick="toggleMiniHud()" title="Compact corner HUD">Mini</button>
+          <button id="pinBtn" class="icon-btn hide-desktop hide-mini" onclick="togglePinTop()" title="Always on top">Pin</button>
+          <button class="icon-btn hide-desktop" onclick="hideWindow()" title="Alt+Space">Hide</button>
+        </div>
+      </header>
+
+      <main id="mainScroll">
+        <div id="hero" class="hero">
+          <h1>What's on the agenda today?</h1>
+          <p>HINA v2.0 Bridge Agent · WebView, Chrome, Ollama, MCP &amp; Windows OS · Press <kbd>Alt+Space</kbd></p>
+          <div class="quick-grid">
+            <button class="quick-card" onclick="quickSend('Check CPU, RAM, and free disk space on all drives')">
+              <strong>System &amp; Drive Health</strong>
+              <span>Inspect CPU, memory, and C/D free space</span>
+            </button>
+            <button class="quick-card" onclick="shareScreen('Look at my current screen and help me with what is open')">
+              <strong>See My PC Screen</strong>
+              <span>Capture UI-tagged screenshot for your AI Brain</span>
+            </button>
+            <button class="quick-card" onclick="quickSend('Read my active Chrome tab and summarize it briefly')">
+              <strong>Read Active Chrome Tab</strong>
+              <span>Grab text from your current webpage</span>
+            </button>
+            <button class="quick-card" onclick="quickSend('Check connected Android devices via ADB and report status')">
+              <strong>Android Phone (ADB)</strong>
+              <span>Check connected phone &amp; control via USB/Wi-Fi</span>
+            </button>
+          </div>
+        </div>
+        <div id="stream" class="stream"></div>
+      </main>
 
     <!-- Interactive 3D Anime Companion Stage (Hina) -->
     <div id="hinaStage" class="hina-stage">
@@ -768,19 +989,21 @@
               <option value="researcher">Researcher</option>
             </select>
           </div>
-          <div class="bar-right">
-            <button class="steer-btn" onclick="steerRun()">Steer</button>
-            <button class="stop-btn" onclick="stopAll()">Stop</button>
-            <button class="send-btn" onclick="sendCommand()" title="Send (Enter)">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                <line x1="12" y1="19" x2="12" y2="5"></line>
-                <polyline points="5 12 12 5 19 12"></polyline>
-              </svg>
-            </button>
-          </div>
+        <div class="bar-right">
+          <button class="steer-btn" onclick="steerRun()">Steer</button>
+          <button class="stop-btn" onclick="stopAll()">Stop</button>
+          <button class="send-btn" onclick="sendCommand()" title="Send (Enter)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="19" x2="12" y2="5"></line>
+              <polyline points="5 12 12 5 19 12"></polyline>
+            </svg>
+          </button>
         </div>
       </div>
     </div>
+  </div>
+  </div>
+  </div>
   </div>
 
   <!-- Phone PIN Lock Modal (for non-localhost browsers) -->
@@ -2060,10 +2283,13 @@
             res.avatar_version || 0
           );
         }
+        let refreshChats = false;
+        if (res.conversation_id) currentConvId = res.conversation_id;
         for (const ev of (res.events || [])) {
           lastEventId = Math.max(lastEventId, ev.id);
           appendEventCard(ev);
           const t = (ev.tag || "").toUpperCase();
+          if (["USER", "USER+SCREEN", "HINA", "DONE"].includes(t)) refreshChats = true;
           if (t === "DONE" || t === "HINA") {
             const mood = (res.mascot_mood && res.mascot_mood !== "idle") ? res.mascot_mood : "happy";
             hinaOverrideUntil = Date.now() + 5000;
@@ -2081,6 +2307,7 @@
             setHinaVisual("smug", false, "Heh, UI moved—I self-healed that selector~", "smug");
           }
         }
+        if (refreshChats) loadConversations().catch(() => {});
         updateMacroUi(res);
       } catch (_e) {}
     }, 450);
@@ -2254,9 +2481,92 @@
       quickSend("Check CPU, RAM, and free disk space on all drives");
     }
 
+    let currentConvId = "";
+
+    function toggleSidebar() {
+      document.body.classList.toggle("sidebar-collapsed");
+      setTimeout(() => { if (window.hina3d) window.hina3d.resize(); }, 220);
+    }
+
+    async function loadConversations() {
+      const data = await api("/ui/conversations");
+      if (data.current_id) currentConvId = data.current_id;
+      const list = document.getElementById("sbChatList");
+      if (!list) return;
+      list.innerHTML = "";
+      const chats = data.conversations || [];
+      if (!chats.length) {
+        list.innerHTML = `<div style="padding:6px 10px;font-size:11.5px;color:var(--dim);">No conversations yet</div>`;
+        return;
+      }
+      for (const c of chats) {
+        const row = document.createElement("div");
+        row.className = "sb-chat-row" + (c.id === currentConvId ? " active" : "");
+        const btn = document.createElement("button");
+        btn.className = "sb-chat-btn";
+        btn.textContent = c.title || "Untitled Task";
+        btn.title = `${c.title} (${c.count} msgs)`;
+        btn.onclick = () => openConversation(c.id);
+        const del = document.createElement("button");
+        del.className = "sb-chat-del";
+        del.textContent = "×";
+        del.title = "Delete conversation";
+        del.onclick = (e) => { e.stopPropagation(); deleteConversation(c.id); };
+        row.appendChild(btn);
+        row.appendChild(del);
+        list.appendChild(row);
+      }
+    }
+
+    async function startNewChat() {
+      const res = await api("/ui/conversations/new", "POST", {});
+      if (res && res.conversation_id) currentConvId = res.conversation_id;
+      stream.innerHTML = "";
+      hero.style.display = "";
+      hinaOverrideUntil = Date.now() + 2500;
+      setHinaVisual("happy", false, "Fresh conversation ready! What's next?", "happy");
+      loadConversations().catch(() => {});
+      if (window.innerWidth <= 760) document.body.classList.add("sidebar-collapsed");
+    }
+
+    async function openConversation(convId) {
+      const res = await api("/ui/conversations/load", "POST", { id: convId });
+      if (!res || !res.ok) return;
+      currentConvId = res.id;
+      stream.innerHTML = "";
+      hero.style.display = "none";
+      for (const ev of (res.events || [])) {
+        lastEventId = Math.max(lastEventId, ev.id);
+        appendEventCard(ev);
+      }
+      loadConversations().catch(() => {});
+      if (window.innerWidth <= 760) document.body.classList.add("sidebar-collapsed");
+    }
+
+    async function deleteConversation(convId) {
+      await api("/ui/conversations/delete", "POST", { id: convId });
+      loadConversations().catch(() => {});
+    }
+
+    if (window.innerWidth <= 760) {
+      document.body.classList.add("sidebar-collapsed");
+    }
+    setTimeout(() => { loadConversations().catch(() => {}); }, 250);
+
     if (isLocalHost && localStorage.getItem("hina_onboarded_v2") !== "1") {
       setTimeout(() => { openOnboardingWizard().catch(() => {}); }, 700);
     }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        if (document.getElementById("onboardingModal").classList.contains("open")) {
+          finishOnboarding();
+        }
+        for (const el of document.querySelectorAll(".modal-backdrop.open")) {
+          if (el.id !== "pinLockModal") el.classList.remove("open");
+        }
+      }
+    });
   </script>
   <script type="module">
     import { Hina3DController } from "/hina3d.js";

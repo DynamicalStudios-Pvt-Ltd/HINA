@@ -432,6 +432,8 @@ class BodyController:
         # Event stream for WebView & Phone UI
         self._event_seq: int = 0
         self.events: list[dict] = []
+        self.conversation_id: str = secrets.token_hex(4)
+        self.conversation_title: str = ""
 
         self.window = None
         self.window_visible: bool = True
@@ -538,20 +540,61 @@ class BodyController:
 
         threading.Thread(target=loop, daemon=True).start()
 
+    def new_conversation(self) -> str:
+        with self.lock:
+            self.cancelled = True
+            self.pending_prompts.clear()
+            self.events.clear()
+            self.conversation_id = secrets.token_hex(4)
+            self.conversation_title = ""
+            self.current_status = "Idle · Ready"
+            cid = self.conversation_id
+        self.set_mascot_state("idle", "idle", "")
+        return cid
+
+    def load_conversation(self, conv_id: str) -> dict | None:
+        conv = memory_store.get_conversation(conv_id)
+        if not conv:
+            return None
+        with self.lock:
+            self.conversation_id = conv["id"]
+            self.conversation_title = conv.get("title", "")
+            self.events = []
+            for ev in conv.get("events") or []:
+                self._event_seq += 1
+                self.events.append({
+                    "id": self._event_seq,
+                    "tag": ev.get("tag", "INFO"),
+                    "message": ev.get("message", ""),
+                    "ts": ev.get("ts", ""),
+                    "image_url": ev.get("image_url"),
+                })
+            self.current_status = "Idle · Ready"
+            snapshot = list(self.events)
+        return {"id": conv["id"], "title": conv.get("title", ""), "events": snapshot}
+
     def add_event(self, tag: str, message: str, image_url: str | None = None):
         ts = datetime.now().strftime("%H:%M:%S")
         with self.lock:
             self._event_seq += 1
-            self.events.append({
+            ev = {
                 "id": self._event_seq,
                 "tag": tag,
                 "message": message,
                 "ts": ts,
                 "image_url": image_url,
-            })
+            }
+            self.events.append(ev)
             if len(self.events) > 300:
                 self.events = self.events[-200:]
+            if tag in ("USER", "USER+SCREEN") and not self.conversation_title:
+                self.conversation_title = " ".join((message or "").split())[:52]
+            cid = self.conversation_id
+            ctitle = self.conversation_title or "New Task"
+            ev_snap = list(self.events) if tag in ("USER", "USER+SCREEN", "HINA", "DONE", "ERROR") else None
         memory_store.append_history(tag, message)
+        if ev_snap:
+            memory_store.save_conversation(cid, ctitle, ev_snap)
 
     def get_events_since(self, since_id: int) -> list[dict]:
         with self.lock:
@@ -1644,6 +1687,7 @@ def make_handler(ctrl: BodyController):
                     "macro_recording": macro_st["recording"],
                     "macro_steps": macro_st["step_count"],
                     "desktop_workers": len(desktop_worker.list_worker_processes()),
+                    "conversation_id": ctrl.conversation_id,
                     "events": ctrl.get_events_since(since),
                 })
                 return
@@ -1766,6 +1810,14 @@ def make_handler(ctrl: BodyController):
 
             if path == "/ui/history":
                 self._send_json(200, {"ok": True, "history": memory_store.read_recent_history(40)})
+                return
+
+            if path == "/ui/conversations":
+                self._send_json(200, {
+                    "ok": True,
+                    "current_id": ctrl.conversation_id,
+                    "conversations": memory_store.list_conversations(),
+                })
                 return
 
             if path == "/status":
@@ -1978,6 +2030,24 @@ def make_handler(ctrl: BodyController):
                 self._send_json(200 if res.get("ok") else 400, res)
                 if res.get("ok") and res.get("restarting"):
                     threading.Timer(0.6, lambda: os._exit(0)).start()
+                return
+
+            if path == "/ui/conversations/new":
+                cid = ctrl.new_conversation()
+                self._send_json(200, {"ok": True, "conversation_id": cid, "conversations": memory_store.list_conversations()})
+                return
+
+            if path == "/ui/conversations/load":
+                loaded = ctrl.load_conversation((data.get("id") or "").strip())
+                if not loaded:
+                    self._send_json(404, {"ok": False, "error": "Conversation not found"})
+                    return
+                self._send_json(200, {"ok": True, **loaded})
+                return
+
+            if path == "/ui/conversations/delete":
+                deleted = memory_store.delete_conversation((data.get("id") or "").strip())
+                self._send_json(200, {"ok": deleted, "conversations": memory_store.list_conversations()})
                 return
 
             if path == "/ui/undo":

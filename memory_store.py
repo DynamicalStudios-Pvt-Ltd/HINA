@@ -321,6 +321,68 @@ def read_recent_history(limit: int = 20) -> list[dict]:
     return out
 
 
+def _conversations_path() -> str:
+    return os.path.join(DATA_DIR, "conversations.json")
+
+
+def _load_conversations_raw() -> list[dict]:
+    p = _conversations_path()
+    if not os.path.isfile(p):
+        return []
+    try:
+        data = json.load(open(p, "r", encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def _save_conversations_raw(items: list[dict]):
+    _ensure_dirs()
+    with open(_conversations_path(), "w", encoding="utf-8") as f:
+        json.dump(items[-40:], f, indent=2)
+
+
+def save_conversation(conv_id: str, title: str, events: list[dict]) -> dict:
+    cid = (conv_id or uuid.uuid4().hex[:8]).strip()
+    clean_title = " ".join((title or "Untitled Task").split())[:64] or "Untitled Task"
+    clean_events = list(events[-80:]) if isinstance(events, list) else []
+    items = [c for c in _load_conversations_raw() if c.get("id") != cid]
+    entry = {
+        "id": cid,
+        "title": clean_title,
+        "updated_at": datetime.now().isoformat(timespec="seconds"),
+        "count": len(clean_events),
+        "events": clean_events,
+    }
+    items.append(entry)
+    _save_conversations_raw(items)
+    return entry
+
+
+def list_conversations(limit: int = 25) -> list[dict]:
+    items = _load_conversations_raw()
+    return [
+        {"id": c.get("id", ""), "title": c.get("title", "Untitled"), "updated_at": c.get("updated_at", ""), "count": len(c.get("events") or [])}
+        for c in reversed(items[-limit:])
+    ]
+
+
+def get_conversation(conv_id: str) -> dict | None:
+    for c in _load_conversations_raw():
+        if c.get("id") == conv_id:
+            return c
+    return None
+
+
+def delete_conversation(conv_id: str) -> bool:
+    items = _load_conversations_raw()
+    kept = [c for c in items if c.get("id") != conv_id]
+    if len(kept) == len(items):
+        return False
+    _save_conversations_raw(kept)
+    return True
+
+
 def _load_undo_stack() -> list[dict]:
     _ensure_dirs()
     if not os.path.isfile(UNDO_FILE):
