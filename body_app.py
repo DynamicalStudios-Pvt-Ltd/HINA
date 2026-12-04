@@ -365,18 +365,31 @@ def extract_action_json(text: str) -> dict | None:
     if not text:
         return None
     fenced = re.findall(r"```(?:json)?\s*(\{.*?\})\s*```", text, flags=re.DOTALL | re.IGNORECASE)
-    candidates = list(reversed(fenced))
-    if not candidates:
-        brace_matches = re.findall(r"(\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\})", text, flags=re.DOTALL)
-        candidates = list(reversed(brace_matches))
-    for raw in candidates:
+    for raw in reversed(fenced):
         try:
             data = json.loads(raw)
             if isinstance(data, dict) and "tool" in data:
                 return data
         except json.JSONDecodeError:
-            continue
-    return None
+            pass
+    # Scan directly with JSONDecoder.raw_decode so multi-level {} inside write_file code never breaks parsing
+    decoder = json.JSONDecoder()
+    found: list[dict] = []
+    pos = 0
+    while True:
+        idx = text.find("{", pos)
+        if idx == -1:
+            break
+        try:
+            obj, end = decoder.raw_decode(text, idx)
+            if isinstance(obj, dict) and "tool" in obj:
+                found.append(obj)
+                pos = end
+                continue
+        except json.JSONDecodeError:
+            pass
+        pos = idx + 1
+    return found[-1] if found else None
 
 
 class BodyController:
