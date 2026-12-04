@@ -163,6 +163,26 @@ window.__bodyAi = window.__bodyAi || (function() {
       responses: [".markdown", ".prose", '[data-message-author-role="assistant"]', '[class*="assistant"]', "article"]
     };
   }
+  function findAll(sel) {
+    const direct = Array.from(document.querySelectorAll(sel));
+    if (direct.length) return direct;
+    const out = [];
+    try {
+      const stack = [document];
+      while (stack.length) {
+        const cur = stack.pop();
+        const nodes = cur.querySelectorAll("*");
+        for (let i = 0; i < nodes.length; i++) {
+          const sr = nodes[i].shadowRoot;
+          if (sr) {
+            out.push(...sr.querySelectorAll(sel));
+            stack.push(sr);
+          }
+        }
+      }
+    } catch (_e) {}
+    return out;
+  }
   function isVisible(el) {
     if (!el) return false;
     const r = el.getBoundingClientRect();
@@ -170,7 +190,7 @@ window.__bodyAi = window.__bodyAi || (function() {
   }
   function qFirst(sels) {
     for (const s of sels) {
-      const els = document.querySelectorAll(s);
+      const els = findAll(s);
       for (const e of els) { if (isVisible(e)) return e; }
       if (els.length) return els[0];
     }
@@ -178,7 +198,7 @@ window.__bodyAi = window.__bodyAi || (function() {
   }
   function findSendBtn(p) {
     for (const s of p.sends) {
-      const els = document.querySelectorAll(s);
+      const els = findAll(s);
       for (const btn of els) {
         if (!btn.disabled && btn.getAttribute("aria-disabled") !== "true" && isVisible(btn)) return btn;
       }
@@ -186,7 +206,7 @@ window.__bodyAi = window.__bodyAi || (function() {
     return null;
   }
   function getRespEls(p) {
-    for (const s of p.responses) { const els = document.querySelectorAll(s); if (els.length) return Array.from(els); }
+    for (const s of p.responses) { const els = findAll(s); if (els.length) return els; }
     return [];
   }
   function isAuthUrl() {
@@ -293,6 +313,7 @@ class BuiltInBrainManager:
         self.visible: dict[str, bool] = {"brain-1": False, "brain-2": False}
         self.ready_flags: dict[str, bool] = {"brain-1": False, "brain-2": False}
         self.login_needed: dict[str, bool] = {"brain-1": False, "brain-2": False}
+        self.last_diag: dict[str, str] = {"brain-1": "", "brain-2": ""}
         self.waiting: dict[str, dict] = {}
         self._configured: set[str] = set()
         self._warned_secure_err: set[str] = set()
@@ -474,6 +495,63 @@ class BuiltInBrainManager:
         self._started = True
         threading.Thread(target=self._loop, daemon=True).start()
 
+    def _exec_js(self, win, body_js: str, timeout: float = 5.0):
+        """Execute JS directly via CoreWebView2.ExecuteScriptAsync (bypasses page CSP/TrustedTypes & _pywebviewready)."""
+        native = getattr(win, "native", None)
+        browser = getattr(native, "browser", None)
+        wv = getattr(browser, "webview", None)
+        if not wv:
+            return None
+        from System import Action
+
+        ev = threading.Event()
+        box = {"val": None, "err": None}
+
+        def on_ui():
+            try:
+                cw = getattr(wv, "CoreWebView2", None)
+                if not cw:
+                    box["err"] = "CoreWebView2 initializing"
+                    ev.set()
+                    return
+                t = cw.ExecuteScriptAsync(body_js)
+
+                def on_done():
+                    try:
+                        raw = t.Result
+                        box["val"] = json.loads(raw) if raw else None
+                    except Exception as exc:
+                        box["err"] = repr(exc)
+                    finally:
+                        ev.set()
+
+                t.GetAwaiter().OnCompleted(Action(on_done))
+            except Exception as exc:
+                box["err"] = repr(exc)
+                ev.set()
+
+        wv.Invoke(Action(on_ui))
+        if not ev.wait(timeout=timeout):
+            raise TimeoutError("CoreWebView2 script execution timed out")
+        if box["err"]:
+            raise RuntimeError(box["err"])
+        return box["val"]
+
+    def _run_helper(self, win, call_expr: str):
+        wrapped = (
+            "(function(){ try { "
+            + JS_HELPER
+            + "\nreturn {__ok:true, data: ("
+            + call_expr
+            + ")}; } catch(e) { return {__ok:false, err: String(e && e.message ? e.message : e)}; } })();"
+        )
+        res = self._exec_js(win, wrapped)
+        if isinstance(res, dict) and "__ok" in res:
+            if not res.get("__ok"):
+                raise RuntimeError(res.get("err") or "JS helper error")
+            return res.get("data")
+        return res
+
     def _loop(self):
         while not self.quitting:
             time.sleep(0.6)
@@ -481,12 +559,14 @@ class BuiltInBrainManager:
                 if not self.ctrl.is_builtin_enabled(bid):
                     self.ready_flags[bid] = False
                     self.login_needed[bid] = False
+                    self.last_diag[bid] = "Built-in browser disabled for this brain (Chrome mode active)"
                     continue
                 try:
                     self._configure_window(bid, win)
-                    st = win.evaluate_js(JS_HELPER + "\nwindow.__bodyAi.state();")
+                    st = self._run_helper(win, "window.__bodyAi.state()")
                     if not isinstance(st, dict):
                         self.ready_flags[bid] = False
+                        self.last_diag[bid] = "Waiting for WebView2 document load..."
                         continue
                     prov_name = st.get("provider") or AI_URLS.get(self.providers.get(bid, "gemini"), ("AI",))[0]
                     is_auth = bool(st.get("isAuth"))
@@ -495,6 +575,12 @@ class BuiltInBrainManager:
                     ready = bool(st.get("ready"))
                     self.ready_flags[bid] = ready and not needs_login
                     self.login_needed[bid] = bool((is_auth or needs_login) and not ready)
+                    if ready:
+                        self.last_diag[bid] = f"{prov_name} ready"
+                    elif is_auth:
+                        self.last_diag[bid] = f"Sign-in page ({prov_name})"
+                    else:
+                        self.last_diag[bid] = f"Waiting for {prov_name} chat box ({st.get('href', '')[:48]})"
 
                     if has_secure_err and bid not in self._warned_secure_err:
                         self._warned_secure_err.add(bid)
@@ -550,7 +636,7 @@ class BuiltInBrainManager:
                         ):
                             w["nudged"] = True
                             try:
-                                win.evaluate_js("window.__bodyAi && window.__bodyAi.nudgeSubmit();")
+                                self._run_helper(win, "window.__bodyAi.nudgeSubmit()")
                             except Exception:
                                 pass
                         if (now - w.get("last_progress", now)) > 90:
@@ -574,11 +660,7 @@ class BuiltInBrainManager:
                             )
                             time.sleep(3.0)
                             continue
-                        js_call = (
-                            JS_HELPER
-                            + f"\nwindow.__bodyAi.send({json.dumps(prompt)}, {json.dumps(img_b64)});"
-                        )
-                        res = win.evaluate_js(js_call)
+                        res = self._run_helper(win, f"window.__bodyAi.send({json.dumps(prompt)}, {json.dumps(img_b64)})")
                         if isinstance(res, dict) and res.get("ok"):
                             prev_sent = st.get("latest") or ""
                             now = time.time()
@@ -596,5 +678,6 @@ class BuiltInBrainManager:
                                 self.open_brain(bid)
                             self.ctrl.add_event("AI_WINDOW", f"Please sign into {prov_name} in the opened AI window (or switch to Chrome Bridge under AI App).")
                             time.sleep(3.0)
-                except Exception:
+                except Exception as exc:
                     self.ready_flags[bid] = False
+                    self.last_diag[bid] = str(exc)[:140]

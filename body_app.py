@@ -1660,6 +1660,8 @@ def make_handler(ctrl: BodyController):
                     "brain2_online": ctrl.is_brain_connected("brain-2"),
                     "brain1_need_login": bool(ctrl.builtin_brains.login_needed.get("brain-1")),
                     "brain2_need_login": bool(ctrl.builtin_brains.login_needed.get("brain-2")),
+                    "brain1_diag": ctrl.builtin_brains.last_diag.get("brain-1", ""),
+                    "brain2_diag": ctrl.builtin_brains.last_diag.get("brain-2", ""),
                     "brain1_provider": ctrl.get_provider("brain-1"),
                     "brain2_provider": ctrl.get_provider("brain-2"),
                     "use_builtin_b1": ctrl.is_builtin_enabled("brain-1"),

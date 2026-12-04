@@ -2239,11 +2239,11 @@
         const b1Ms = document.getElementById("b1ModalStatus");
         const b2Ms = document.getElementById("b2ModalStatus");
         if (b1Ms) {
-          b1Ms.textContent = lastBrain1Online ? `Online · ${res.brain1_provider || "Ready"}` : (res.brain1_need_login ? "Sign-in required — click Open App or Chrome" : "Offline — click Open App, Chrome, or switch backend");
+          b1Ms.textContent = lastBrain1Online ? `Online · ${res.brain1_provider || "Ready"}` : (res.brain1_diag || (res.brain1_need_login ? "Sign-in required — click Open App or Chrome" : "Offline — click Open App, Chrome, or switch backend"));
           b1Ms.style.color = lastBrain1Online ? "#4ade80" : (res.brain1_need_login ? "#fbbf24" : "var(--muted)");
         }
         if (b2Ms) {
-          b2Ms.textContent = lastBrain2Online ? `Online · ${res.brain2_provider || "Ready"}` : (res.brain2_need_login ? "Sign-in required — click Open App or Chrome" : "Offline — click Open App, Chrome, or switch backend");
+          b2Ms.textContent = lastBrain2Online ? `Online · ${res.brain2_provider || "Ready"}` : (res.brain2_diag || (res.brain2_need_login ? "Sign-in required — click Open App or Chrome" : "Offline — click Open App, Chrome, or switch backend"));
           b2Ms.style.color = lastBrain2Online ? "#4ade80" : (res.brain2_need_login ? "#fbbf24" : "var(--muted)");
         }
         if (!document.getElementById("settingsModal").classList.contains("open")) {
