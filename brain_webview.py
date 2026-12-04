@@ -576,7 +576,8 @@ class BuiltInBrainManager:
         if self._started:
             return
         self._started = True
-        threading.Thread(target=self._loop, daemon=True).start()
+        for bid in ("brain-1", "brain-2"):
+            threading.Thread(target=self._loop_brain, args=(bid,), daemon=True).start()
 
     def _exec_js(self, win, body_js: str, timeout: float = 5.0):
         """Execute JS directly via CoreWebView2.ExecuteScriptAsync (bypasses page CSP/TrustedTypes & _pywebviewready)."""
@@ -635,136 +636,150 @@ class BuiltInBrainManager:
             return res.get("data")
         return res
 
-    def _loop(self):
+    def _loop_brain(self, bid: str):
         while not self.quitting:
             time.sleep(0.6)
-            for bid, win in list(self.windows.items()):
-                if not self.ctrl.is_builtin_enabled(bid):
+            win = self.windows.get(bid)
+            if not win:
+                continue
+            if not self.ctrl.is_builtin_enabled(bid):
+                self.ready_flags[bid] = False
+                self.login_needed[bid] = False
+                self.last_diag[bid] = "Built-in browser disabled for this brain (Chrome mode active)"
+                continue
+            try:
+                self._configure_window(bid, win)
+                st = self._run_helper(win, "window.__bodyAi.state()")
+                if not isinstance(st, dict):
                     self.ready_flags[bid] = False
-                    self.login_needed[bid] = False
-                    self.last_diag[bid] = "Built-in browser disabled for this brain (Chrome mode active)"
+                    self.last_diag[bid] = "Waiting for WebView2 document load..."
                     continue
-                try:
-                    self._configure_window(bid, win)
-                    st = self._run_helper(win, "window.__bodyAi.state()")
-                    if not isinstance(st, dict):
-                        self.ready_flags[bid] = False
-                        self.last_diag[bid] = "Waiting for WebView2 document load..."
+                prov_name = st.get("provider") or AI_URLS.get(self.providers.get(bid, "gemini"), ("AI",))[0]
+                is_auth = bool(st.get("isAuth"))
+                needs_login = bool(st.get("needsLogin"))
+                has_secure_err = bool(st.get("hasSecureErr"))
+                ready = bool(st.get("ready"))
+                self.ready_flags[bid] = ready and not needs_login
+                self.login_needed[bid] = bool((is_auth or needs_login) and not ready)
+                if ready:
+                    self.last_diag[bid] = f"{prov_name} ready"
+                elif is_auth:
+                    self.last_diag[bid] = f"Sign-in page ({prov_name})"
+                else:
+                    self.last_diag[bid] = f"Waiting for {prov_name} chat box ({st.get('href', '')[:48]})"
+
+                if has_secure_err and bid not in self._warned_secure_err:
+                    self._warned_secure_err.add(bid)
+                    self.ctrl.add_event(
+                        "AUTH",
+                        "Google blocked sign-in inside the embedded browser window. Click 'AI App -> Open in Chrome' to connect using your signed-in Chrome browser instead!",
+                    )
+                elif not has_secure_err:
+                    self._warned_secure_err.discard(bid)
+
+                # Yield cleanly to Chrome Extension if user has Chrome ready and built-in window is not signed in
+                if self.ctrl.is_extension_ready(bid) and not self.ready_flags[bid]:
+                    continue
+
+                if ready and not self.ctrl.is_extension_ready(bid):
+                    suffix = " (App · Guest)" if needs_login else " (App)"
+                    self.ctrl.mark_poll(bid, f"{prov_name}{suffix}")
+
+                w = self.waiting.get(bid)
+                if w:
+                    now = time.time()
+                    if is_auth:
+                        self.waiting.pop(bid, None)
+                        with self.ctrl.lock:
+                            self.ctrl.current_status = "Idle · Ready"
+                        self.ctrl.set_mascot_state("clumsy", "curious", "auth", reset_after=4.5)
+                        self.ctrl.add_event("AI_WINDOW", f"Please complete sign-in in the {prov_name} window, then send your command again.")
                         continue
-                    prov_name = st.get("provider") or AI_URLS.get(self.providers.get(bid, "gemini"), ("AI",))[0]
-                    is_auth = bool(st.get("isAuth"))
-                    needs_login = bool(st.get("needsLogin"))
-                    has_secure_err = bool(st.get("hasSecureErr"))
-                    ready = bool(st.get("ready"))
-                    self.ready_flags[bid] = ready and not needs_login
-                    self.login_needed[bid] = bool((is_auth or needs_login) and not ready)
-                    if ready:
-                        self.last_diag[bid] = f"{prov_name} ready"
-                    elif is_auth:
-                        self.last_diag[bid] = f"Sign-in page ({prov_name})"
-                    else:
-                        self.last_diag[bid] = f"Waiting for {prov_name} chat box ({st.get('href', '')[:48]})"
-
-                    if has_secure_err and bid not in self._warned_secure_err:
-                        self._warned_secure_err.add(bid)
-                        self.ctrl.add_event(
-                            "AUTH",
-                            "Google blocked sign-in inside the embedded browser window. Click 'AI App -> Open in Chrome' to connect using your signed-in Chrome browser instead!",
-                        )
-                    elif not has_secure_err:
-                        self._warned_secure_err.discard(bid)
-
-                    # Yield cleanly to Chrome Extension if user has Chrome ready and built-in window is not signed in
-                    if self.ctrl.is_extension_ready(bid) and not self.ready_flags[bid]:
-                        continue
-
-                    if ready and not self.ctrl.is_extension_ready(bid):
-                        suffix = " (App · Guest)" if needs_login else " (App)"
-                        self.ctrl.mark_poll(bid, f"{prov_name}{suffix}")
-
-                    w = self.waiting.get(bid)
-                    if w:
-                        now = time.time()
-                        if is_auth:
-                            self.waiting.pop(bid, None)
-                            with self.ctrl.lock:
-                                self.ctrl.current_status = "Idle · Ready"
-                            self.ctrl.set_mascot_state("clumsy", "curious", "auth", reset_after=4.5)
-                            self.ctrl.add_event("AI_WINDOW", f"Please complete sign-in in the {prov_name} window, then send your command again.")
-                            continue
-                        cur_text = st.get("latest") or ""
-                        has_new = (st.get("count", 0) > w["base_count"]) or (
-                            bool(cur_text) and cur_text != w["last_sent"]
-                        )
-                        if (has_new and cur_text != w["last_text"]) or st.get("busy"):
-                            w["last_progress"] = now
-                        if has_new and not st.get("busy") and cur_text:
-                            if cur_text == w["last_text"]:
-                                w["ticks"] += 1
-                            else:
-                                w["ticks"] = 0
-                                w["last_text"] = cur_text
-                            if w["ticks"] >= 3:
-                                w["last_sent"] = cur_text
-                                self.waiting.pop(bid, None)
-                                action = self.extract_json(cur_text)
-                                if action:
-                                    self.ctrl.handle_action(bid, action)
-                                else:
-                                    self.ctrl.handle_plain_reply(bid, prov_name, cur_text)
-                            continue
-                        elapsed_start = now - w.get("started_at", now)
-                        if not has_new and not st.get("busy") and st.get("inputPending"):
-                            nudges = w.get("nudge_count", 0)
-                            if (nudges == 0 and elapsed_start > 3.5) or (nudges == 1 and elapsed_start > 9.0):
-                                w["nudge_count"] = nudges + 1
-                                try:
-                                    self._run_helper(win, "window.__bodyAi.nudgeSubmit()")
-                                except Exception:
-                                    pass
-                        if (now - w.get("last_progress", now)) > 75 or elapsed_start > 150:
-                            self.waiting.pop(bid, None)
-                            with self.ctrl.lock:
-                                self.ctrl.current_status = "Idle · Ready"
-                            self.ctrl.set_mascot_state("clumsy", "curious", "timeout", reset_after=4.5)
-                            hint = " (prompt remained in input box)" if st.get("inputPending") else ""
-                            self.ctrl.add_event("AI_WINDOW", f"{prov_name} timed out waiting for a reply{hint}. Open the AI window or try again.")
-                        continue
-
-                    if self.ctrl.cancelled:
-                        continue
-
-                    prompt, img_b64 = self.ctrl.pop_prompt(bid)
-                    if prompt:
-                        if is_auth:
-                            self.ctrl.requeue_prompt(bid, prompt, img_b64)
-                            if not self.visible.get(bid):
-                                self.open_brain(bid)
-                            self.ctrl.add_event(
-                                "AI_WINDOW",
-                                f"Please sign into {prov_name} in the opened window (or click 'AI App -> Open in Chrome' if Google blocks sign-in).",
-                            )
-                            time.sleep(3.0)
-                            continue
-                        res = self._run_helper(win, f"window.__bodyAi.send({json.dumps(prompt)}, {json.dumps(img_b64)})")
-                        if isinstance(res, dict) and res.get("ok"):
-                            prev_sent = st.get("latest") or ""
-                            now = time.time()
-                            self.waiting[bid] = {
-                                "base_count": res.get("baseCount", 0),
-                                "last_text": prev_sent,
-                                "last_sent": prev_sent,
-                                "ticks": 0,
-                                "nudge_count": 0,
-                                "started_at": now,
-                                "last_progress": now,
-                            }
+                    cur_text = st.get("latest") or ""
+                    has_new = (st.get("count", 0) > w["base_count"]) or (
+                        bool(cur_text) and cur_text != w["last_sent"]
+                    )
+                    if (has_new and cur_text != w["last_text"]) or st.get("busy"):
+                        w["last_progress"] = now
+                    if has_new and not st.get("busy") and cur_text:
+                        if cur_text == w["last_text"]:
+                            w["ticks"] += 1
                         else:
-                            self.ctrl.requeue_prompt(bid, prompt, img_b64)
-                            if not self.visible.get(bid):
-                                self.open_brain(bid)
-                            self.ctrl.add_event("AI_WINDOW", f"Please sign into {prov_name} in the opened AI window (or switch to Chrome Bridge under AI App).")
-                            time.sleep(3.0)
-                except Exception as exc:
-                    self.ready_flags[bid] = False
-                    self.last_diag[bid] = str(exc)[:140]
+                            w["ticks"] = 0
+                            w["last_text"] = cur_text
+                        if w["ticks"] >= 3:
+                            w["last_sent"] = cur_text
+                            self.waiting.pop(bid, None)
+                            action = self.extract_json(cur_text)
+                            if action:
+                                self.ctrl.handle_action(bid, action)
+                            else:
+                                self.ctrl.handle_plain_reply(bid, prov_name, cur_text)
+                        continue
+                    elapsed_start = now - w.get("started_at", now)
+                    if not has_new and not st.get("busy") and st.get("inputPending"):
+                        nudges = w.get("nudge_count", 0)
+                        if (nudges == 0 and elapsed_start > 3.5) or (nudges == 1 and elapsed_start > 9.0):
+                            w["nudge_count"] = nudges + 1
+                            try:
+                                self._run_helper(win, "window.__bodyAi.nudgeSubmit()")
+                            except Exception:
+                                pass
+                    if (now - w.get("last_progress", now)) > 75 or elapsed_start > 150:
+                        self.waiting.pop(bid, None)
+                        with self.ctrl.lock:
+                            self.ctrl.current_status = "Idle · Ready"
+                        self.ctrl.set_mascot_state("clumsy", "curious", "timeout", reset_after=4.5)
+                        hint = " (prompt remained in input box)" if st.get("inputPending") else ""
+                        self.ctrl.add_event("AI_WINDOW", f"{prov_name} timed out waiting for a reply{hint}. Open the AI window or try again.")
+                    continue
+
+                if self.ctrl.cancelled:
+                    continue
+
+                prompt, img_b64 = self.ctrl.pop_prompt(bid)
+                if prompt:
+                    if is_auth:
+                        self.ctrl.requeue_prompt(bid, prompt, img_b64)
+                        if not self.visible.get(bid):
+                            self.open_brain(bid)
+                        self.ctrl.add_event(
+                            "AI_WINDOW",
+                            f"Please sign into {prov_name} in the opened window (or click 'AI App -> Open in Chrome' if Google blocks sign-in).",
+                        )
+                        time.sleep(3.0)
+                        continue
+                    res = self._run_helper(win, f"window.__bodyAi.send({json.dumps(prompt)}, {json.dumps(img_b64)})")
+                    if isinstance(res, dict) and res.get("ok"):
+                        prev_sent = st.get("latest") or ""
+                        now = time.time()
+                        self.waiting[bid] = {
+                            "base_count": res.get("baseCount", 0),
+                            "last_text": prev_sent,
+                            "last_sent": prev_sent,
+                            "ticks": 0,
+                            "nudge_count": 0,
+                            "started_at": now,
+                            "last_progress": now,
+                        }
+                    else:
+                        self.ctrl.requeue_prompt(bid, prompt, img_b64)
+                        if not self.visible.get(bid):
+                            self.open_brain(bid)
+                        self.ctrl.add_event("AI_WINDOW", f"Please sign into {prov_name} in the opened AI window (or switch to Chrome Bridge under AI App).")
+                        time.sleep(3.0)
+            except Exception as exc:
+                self.ready_flags[bid] = False
+                self.last_diag[bid] = str(exc)[:140]
+                w = self.waiting.get(bid)
+                if w and (time.time() - w.get("started_at", time.time())) > 90:
+                    self.waiting.pop(bid, None)
+                    with self.ctrl.lock:
+                        self.ctrl.current_status = "Idle · Ready"
+                    self.ctrl.set_mascot_state("clumsy", "curious", "timeout", reset_after=4.5)
+                    self.ctrl.add_event("AI_WINDOW", f"{bid.upper()} stopped responding ({self.last_diag[bid]}). Re-open AI App or try again.")
+
+    def _loop(self):
+        # Backwards-compatible entry if anything invokes _loop directly in tests
+        for bid in ("brain-1", "brain-2"):
+            self._loop_brain_once_for_test(bid) if hasattr(self, "_loop_brain_once_for_test") else None

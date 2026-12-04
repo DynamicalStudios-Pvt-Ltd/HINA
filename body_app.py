@@ -830,7 +830,7 @@ class BodyController:
         if backend in ("ollama", "official_api"):
             return True
         with self.lock:
-            return (time.time() - self.last_poll_by_brain.get(brain_id, 0.0)) < 5.0
+            return (time.time() - self.last_poll_by_brain.get(brain_id, 0.0)) < 8.0
 
     def dispatch_user_command(self, user_cmd: str, from_telegram: bool = False):
         self.builtin_brains.clear_waiting("brain-1")
@@ -2507,7 +2507,10 @@ def main():
             time.sleep(0.15)
 
     os.makedirs(STORAGE_DIR, exist_ok=True)
-    os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--disable-blink-features=AutomationControlled")
+    os.environ.setdefault(
+        "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+        "--disable-blink-features=AutomationControlled --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows",
+    )
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = False
     brain_webview.install_profile_isolation_hook()
     webview.start(
