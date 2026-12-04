@@ -119,6 +119,30 @@ _PACK_SPECS = {
 }
 
 
+def format_recent_context(events: list[dict] | None, max_items: int = 4) -> str:
+    """Summarize recent turns and workspace paths so restarts retain immediate continuity."""
+    if not events:
+        return ""
+    lines: list[str] = []
+    paths: list[str] = []
+    for ev in events[-12:]:
+        tag = str(ev.get("tag") or "").upper()
+        msg = " ".join(str(ev.get("message") or ev.get("content") or "").split())
+        if not msg or tag not in ("USER", "ACTION", "DONE", "HINA"):
+            continue
+        for m in re.findall(r"[A-Za-z]:\\[^\s\"'`,;)]+", msg):
+            if m not in paths:
+                paths.append(m)
+        if not msg.startswith("JSON {"):
+            lines.append(f"{tag}: {msg[:120]}")
+    parts: list[str] = []
+    if paths:
+        parts.append("Recent Paths: " + ", ".join(paths[-3:]))
+    if lines:
+        parts.append("Recent Chat: " + " | ".join(lines[-max_items:]))
+    return "\n".join(parts)
+
+
 def compose_brain_prompt(
     user_request: str,
     *,
@@ -132,6 +156,7 @@ def compose_brain_prompt(
     custom_prompt: str = "",
     plugins_sec: str = "",
     mcp_sec: str = "",
+    recent_context: str = "",
     has_screen: bool = False,
 ) -> tuple[str, str]:
     """Build a compact, task-specific prompt tailored to the intent and brain role.
@@ -159,6 +184,8 @@ def compose_brain_prompt(
     if custom_prompt:
         ctx_parts.append(f"User Rules: {custom_prompt}")
     if pack != "chat":
+        if recent_context and role != "reviewer":
+            ctx_parts.append(recent_context)
         if adaptive:
             ctx_parts.append(adaptive)
         if notes:

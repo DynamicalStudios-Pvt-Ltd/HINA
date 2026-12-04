@@ -357,6 +357,7 @@ class BuiltInBrainManager:
         self.ready_flags: dict[str, bool] = {"brain-1": False, "brain-2": False}
         self.login_needed: dict[str, bool] = {"brain-1": False, "brain-2": False}
         self.last_diag: dict[str, str] = {"brain-1": "", "brain-2": ""}
+        self._not_ready_since: dict[str, float] = {}
         self.waiting: dict[str, dict] = {}
         self._configured: set[str] = set()
         self._warned_secure_err: set[str] = set()
@@ -465,6 +466,11 @@ class BuiltInBrainManager:
                 try:
                     cw.Settings.IsPasswordAutosaveEnabled = True
                     cw.Settings.IsGeneralAutofillEnabled = True
+                except Exception:
+                    pass
+                try:
+                    # Keep hidden Brain windows responsive to focus(), execCommand(), and trusted key events
+                    cw.CallDevToolsProtocolMethodAsync("Emulation.setFocusEmulationEnabled", json.dumps({"enabled": True}))
                 except Exception:
                     pass
                 self._configured.add(bid)
@@ -636,6 +642,53 @@ class BuiltInBrainManager:
             raise RuntimeError(box["err"])
         return box["val"]
 
+    def _send_trusted_enter(self, win, timeout: float = 2.0) -> bool:
+        """Dispatch a real isTrusted=true Enter keypress via WebView2 CDP even when hidden."""
+        native = getattr(win, "native", None)
+        browser = getattr(native, "browser", None)
+        wv = getattr(browser, "webview", None)
+        if not wv:
+            return False
+        from System import Action
+
+        ev = threading.Event()
+        sent = {"ok": False}
+
+        def on_ui():
+            try:
+                cw = getattr(wv, "CoreWebView2", None)
+                if not cw:
+                    ev.set()
+                    return
+                try:
+                    cw.CallDevToolsProtocolMethodAsync(
+                        "Emulation.setFocusEmulationEnabled",
+                        json.dumps({"enabled": True}),
+                    )
+                except Exception:
+                    pass
+                kd = json.dumps({"type": "keyDown", "key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13, "nativeVirtualKeyCode": 13})
+                ku = json.dumps({"type": "keyUp", "key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13, "nativeVirtualKeyCode": 13})
+                t1 = cw.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", kd)
+
+                def after_kd():
+                    try:
+                        t2 = cw.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", ku)
+                        t2.GetAwaiter().OnCompleted(Action(lambda: (sent.__setitem__("ok", True), ev.set())))
+                    except Exception:
+                        ev.set()
+
+                t1.GetAwaiter().OnCompleted(Action(after_kd))
+            except Exception:
+                ev.set()
+
+        try:
+            wv.Invoke(Action(on_ui))
+            ev.wait(timeout=timeout)
+        except Exception:
+            return False
+        return sent["ok"]
+
     def _run_helper(self, win, call_expr: str):
         wrapped = (
             "(function(){ try { "
@@ -677,10 +730,13 @@ class BuiltInBrainManager:
                 self.ready_flags[bid] = ready and not needs_login
                 self.login_needed[bid] = bool((is_auth or needs_login) and not ready)
                 if ready:
+                    self._not_ready_since.pop(bid, None)
                     self.last_diag[bid] = f"{prov_name} ready"
                 elif is_auth:
+                    self._not_ready_since.pop(bid, None)
                     self.last_diag[bid] = f"Sign-in page ({prov_name})"
                 else:
+                    self._not_ready_since.setdefault(bid, time.time())
                     self.last_diag[bid] = f"Waiting for {prov_name} chat box ({st.get('href', '')[:48]})"
 
                 if has_secure_err and bid not in self._warned_secure_err:
@@ -734,10 +790,17 @@ class BuiltInBrainManager:
                     elapsed_start = now - w.get("started_at", now)
                     if not has_new and not st.get("busy") and st.get("inputPending"):
                         nudges = w.get("nudge_count", 0)
-                        if (nudges == 0 and elapsed_start > 3.5) or (nudges == 1 and elapsed_start > 9.0):
+                        if (nudges == 0 and elapsed_start > 2.5) or (nudges == 1 and elapsed_start > 7.5):
                             w["nudge_count"] = nudges + 1
                             try:
                                 self._run_helper(win, "window.__bodyAi.nudgeSubmit()")
+                            except Exception:
+                                pass
+                            time.sleep(0.2)
+                            try:
+                                still = self._run_helper(win, "window.__bodyAi.state()")
+                                if isinstance(still, dict) and still.get("inputPending") and not still.get("busy"):
+                                    self._send_trusted_enter(win)
                             except Exception:
                                 pass
                     if (now - w.get("last_progress", now)) > 75 or elapsed_start > 150:
@@ -751,6 +814,11 @@ class BuiltInBrainManager:
 
                 if self.ctrl.cancelled:
                     continue
+
+                if not ready and not is_auth:
+                    # Wait briefly for initial page hydration before treating as unsigned-in
+                    if (time.time() - self._not_ready_since.get(bid, time.time())) < 6.0:
+                        continue
 
                 prompt, img_b64 = self.ctrl.pop_prompt(bid)
                 if prompt:
@@ -766,6 +834,14 @@ class BuiltInBrainManager:
                         continue
                     res = self._run_helper(win, f"window.__bodyAi.send({json.dumps(prompt)}, {json.dumps(img_b64)})")
                     if isinstance(res, dict) and res.get("ok"):
+                        # If the prompt is still sitting in the box after initial JS click, fire a trusted CDP Enter
+                        time.sleep(1.1 if img_b64 else 0.45)
+                        try:
+                            post = self._run_helper(win, "window.__bodyAi.state()")
+                            if isinstance(post, dict) and post.get("inputPending") and not post.get("busy"):
+                                self._send_trusted_enter(win)
+                        except Exception:
+                            pass
                         prev_sent = st.get("latest") or ""
                         now = time.time()
                         self.waiting[bid] = {

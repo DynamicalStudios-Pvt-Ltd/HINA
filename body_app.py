@@ -253,6 +253,7 @@ def build_brain_prompt(
     mode_profile: str = "pilot",
     anime_companion: bool = True,
     has_screen: bool = False,
+    recent_context: str = "",
 ) -> str:
     """Wrap a user command in a lean task-matched Brain-Body JSON prompt with Hermes-style adaptive memory."""
     prompt, _ = _compose_routed_prompt(
@@ -261,6 +262,7 @@ def build_brain_prompt(
         mode_profile=mode_profile,
         anime_companion=anime_companion,
         has_screen=has_screen,
+        recent_context=recent_context,
     )
     return prompt
 
@@ -271,6 +273,7 @@ def _compose_routed_prompt(
     mode_profile: str = "pilot",
     anime_companion: bool = True,
     has_screen: bool = False,
+    recent_context: str = "",
 ) -> tuple[str, str]:
     notes = {k: v for k, v in memory_store.get_notes().items() if not k.startswith("_")}
     skills = memory_store.get_skills()
@@ -290,6 +293,7 @@ def _compose_routed_prompt(
         custom_prompt=custom_prompt,
         plugins_sec=plugins_sec,
         mcp_sec=mcp_sec,
+        recent_context=recent_context,
         has_screen=has_screen,
     )
 
@@ -766,6 +770,13 @@ class BodyController:
         with self.lock:
             return (time.time() - self.last_poll_by_brain.get(brain_id, 0.0)) < 8.0
 
+    def _recent_prompt_context(self) -> str:
+        with self.lock:
+            hist_src = list(self.events)
+        if not hist_src:
+            hist_src = memory_store.read_history(limit=10)
+        return prompt_router.format_recent_context(hist_src)
+
     def dispatch_user_command(self, user_cmd: str, from_telegram: bool = False):
         self.builtin_brains.clear_waiting("brain-1")
         with self.lock:
@@ -780,7 +791,14 @@ class BodyController:
 
         self.set_mascot_state("thinking", "curious")
         learned = memory_store.learn_from_message(user_cmd)
-        prompt, pack = _compose_routed_prompt(user_cmd, role=role, mode_profile=profile, anime_companion=anime)
+        recent_ctx = self._recent_prompt_context()
+        prompt, pack = _compose_routed_prompt(
+            user_cmd,
+            role=role,
+            mode_profile=profile,
+            anime_companion=anime,
+            recent_context=recent_ctx,
+        )
         with self.lock:
             self.active_pack = pack
         if pack == "chat" and role == "builder":
@@ -809,12 +827,14 @@ class BodyController:
         extra = f"\n\nDetected UI Elements:\n{legend}" if legend else ""
         role = "builder" if self.dual_brain else "single"
         self.set_mascot_state("thinking", "scanning", "screenshot")
+        recent_ctx = self._recent_prompt_context()
         prompt, pack = _compose_routed_prompt(
             user_cmd + extra,
             role=role,
             mode_profile=self.mode_profile,
             anime_companion=self.anime_companion,
             has_screen=True,
+            recent_context=recent_ctx,
         )
         with self.lock:
             self.active_pack = pack
